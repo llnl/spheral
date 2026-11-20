@@ -265,6 +265,8 @@ evaluateDerivativesImpl(const typename Dimension::Scalar /*time*/,
   auto M = derivsMgr.fields(HydroFieldNames::M_SPHCorrection, Tensor::zero());
   auto localM = derivsMgr.fields("local " + HydroFieldNames::M_SPHCorrection, Tensor::zero());
   auto effViscousPressure = derivsMgr.fields(HydroFieldNames::effectiveViscousPressure, 0.0);
+  auto viscousLinearCoefficient = derivsMgr.fields(HydroFieldNames::viscousLinearCoefficient, 0.0);
+  auto viscousQuadraticPressure = derivsMgr.fields(HydroFieldNames::viscousQuadraticPressure, 0.0);
   auto maxViscousPressure = derivsMgr.fields(HydroFieldNames::maxViscousPressure, 0.0);
   auto rhoSumCorrection = derivsMgr.fields(HydroFieldNames::massDensityCorrection, 0.0);
   auto XSPHWeightSum = derivsMgr.fields(HydroFieldNames::XSPHWeightSum, 0.0);
@@ -282,6 +284,8 @@ evaluateDerivativesImpl(const typename Dimension::Scalar /*time*/,
   CHECK(localM.size() == numNodeLists);
   CHECK(maxViscousPressure.size() == numNodeLists);
   CHECK(effViscousPressure.size() == numNodeLists);
+  CHECK(viscousLinearCoefficient.size() == numNodeLists);
+  CHECK(viscousQuadraticPressure.size() == numNodeLists);
   CHECK(XSPHWeightSum.size() == numNodeLists);
   CHECK(XSPHDeltaV.size() == numNodeLists);
   CHECK((compatibleEnergy and pairAccelerations.size() == npairs) or not compatibleEnergy);
@@ -329,6 +333,8 @@ evaluateDerivativesImpl(const typename Dimension::Scalar /*time*/,
       auto& localMi = localM(nodeListi, i);
       auto& maxViscousPressurei = maxViscousPressure(nodeListi, i);
       auto& effViscousPressurei = effViscousPressure(nodeListi, i);
+      auto& viscousLinearCoefficienti = viscousLinearCoefficient(nodeListi, i);
+      auto& viscousQuadraticPressurei = viscousQuadraticPressure(nodeListi, i);
       auto& rhoSumCorrectioni = rhoSumCorrection(nodeListi, i);
       auto& XSPHWeightSumi = XSPHWeightSum(nodeListi, i);
       auto& XSPHDeltaVi = XSPHDeltaV(nodeListi, i);
@@ -360,6 +366,8 @@ evaluateDerivativesImpl(const typename Dimension::Scalar /*time*/,
       auto& localMj = localM(nodeListj, j);
       auto& maxViscousPressurej = maxViscousPressure(nodeListj, j);
       auto& effViscousPressurej = effViscousPressure(nodeListj, j);
+      auto& viscousLinearCoefficientj = viscousLinearCoefficient(nodeListj, j);
+      auto& viscousQuadraticPressurej = viscousQuadraticPressure(nodeListj, j);
       auto& rhoSumCorrectionj = rhoSumCorrection(nodeListj, j);
       auto& XSPHWeightSumj = XSPHWeightSum(nodeListj, j);
       auto& XSPHDeltaVj = XSPHDeltaV(nodeListj, j);
@@ -430,7 +438,8 @@ evaluateDerivativesImpl(const typename Dimension::Scalar /*time*/,
       QPiType QPiji(0.0);
       Scalar Qi = 0.0;
       Scalar Qj = 0.0;
-      Q.QPiij(QPiij, QPiji, Qi, Qj,
+      Scalar Qli, Qlj, Qqi, Qqj;
+      QPiijWithScalarSplit<Dimension>(Q, Qli, Qlj, Qqi, Qqj, QPiij, QPiji, Qi, Qj,
               nodeListi, i, nodeListj, j,
               ri, Hi, etai, vi, rhoi, ci,  
               rj, Hj, etaj, vj, rhoj, cj,
@@ -452,7 +461,11 @@ evaluateDerivativesImpl(const typename Dimension::Scalar /*time*/,
       GPUUtils::AtomicMaxOp::apply(&maxViscousPressurei, Qi);
       GPUUtils::AtomicMaxOp::apply(&maxViscousPressurej, Qj);
       GPUUtils::AtomicAddOp::apply(&effViscousPressurei, mj*Qi*WQi/rhoj);
+      GPUUtils::AtomicAddOp::apply(&viscousLinearCoefficienti, mj*Qli*WQi/rhoj);
+      GPUUtils::AtomicAddOp::apply(&viscousQuadraticPressurei, mj*Qqi*WQi/rhoj);
       GPUUtils::AtomicAddOp::apply(&effViscousPressurej, mi*Qj*WQj/rhoi);
+      GPUUtils::AtomicAddOp::apply(&viscousLinearCoefficientj, mi*Qlj*WQj/rhoi);
+      GPUUtils::AtomicAddOp::apply(&viscousQuadraticPressurej, mi*Qqj*WQj/rhoi);
       // Compute the stress tensors.
       SymTensor sigmai, sigmaj;
       if (sameMatij) {
@@ -561,6 +574,8 @@ evaluateDerivativesImpl(const typename Dimension::Scalar /*time*/,
       auto& Mi = M(nodeListi, i);
       auto& localMi = localM(nodeListi, i);
       auto& effViscousPressurei = effViscousPressure(nodeListi, i);
+      auto& viscousLinearCoefficienti = viscousLinearCoefficient(nodeListi, i);
+      auto& viscousQuadraticPressurei = viscousQuadraticPressure(nodeListi, i);
       auto& rhoSumCorrectioni = rhoSumCorrection(nodeListi, i);
       auto& XSPHWeightSumi = XSPHWeightSum(nodeListi, i);
       auto& XSPHDeltaVi = XSPHDeltaV(nodeListi, i);
@@ -574,6 +589,8 @@ evaluateDerivativesImpl(const typename Dimension::Scalar /*time*/,
 
       // Correct the effective viscous pressure.
       effViscousPressurei /= rhoSumCorrectioni ;
+      viscousLinearCoefficienti /= rhoSumCorrectioni ;
+      viscousQuadraticPressurei /= rhoSumCorrectioni ;
 
       // Finish the gradient of the velocity.
       CHECK(rhoi > 0.0);
