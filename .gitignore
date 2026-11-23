@@ -47,6 +47,6 @@ blueos_*.cmake
 src/*/*.2.cc
 src/*/*.3.cc
 
-# ALE3D Spack build artifacts in this TPL checkout
+# Spack build artifacts in this TPL checkout
 /.spack_patched
 /.spack_no_patches
