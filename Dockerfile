@@ -106,8 +106,8 @@ FROM spheral-build-env AS spheral
 
 ARG SPEC=gcc
 ARG HOST_CONFIG=docker-$SPEC
-ARG JCXX=8
-ARG JPY=4
+ARG JCXX=2
+ARG JPY=2
 
 WORKDIR /home/spheral/workspace/
 
