@@ -125,7 +125,7 @@ for i in range(0,3):
     nVect[i] = 1.
     plane0 = Plane(loVect, nVect)
     plane1 = Plane(hiVect, -nVect)
-    bcs.append(PeriodicBoundary(plane0, plane1))
+    bcs.append(PeriodicBoundary(db, plane0, plane1))
 # Segfault occurs if hydro is append directly in previous loop
 for i in bcs:
     hydro.appendBoundary(i)
@@ -133,8 +133,7 @@ for i in bcs:
 #-------------------------------------------------------------------------------
 # Construct a time integrator.
 #-------------------------------------------------------------------------------
-integrator = CheapSynchronousRK2Integrator(db)
-integrator.appendPhysicsPackage(hydro)
+integrator = CheapSynchronousRK2Integrator(db, [hydro])
 integrator.lastDt = dt
 integrator.dtMin = dtMin
 integrator.dtMax = dtMax

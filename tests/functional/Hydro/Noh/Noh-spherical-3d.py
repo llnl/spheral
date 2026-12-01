@@ -438,13 +438,13 @@ if not (gsph or mfm or mfv):
 bcs = []
 if x0 == 0.0:
     xPlane0 = Plane(Vector(0.0, 0.0, 0.0), Vector(1.0, 0.0, 0.0))
-    bcs.append(ReflectingBoundary(xPlane0))
+    bcs.append(ReflectingBoundary(db, xPlane0))
 if y0 == 0.0:
     yPlane0 = Plane(Vector(0.0, 0.0, 0.0), Vector(0.0, 1.0, 0.0))
-    bcs.append(ReflectingBoundary(yPlane0))
+    bcs.append(ReflectingBoundary(db, yPlane0))
 if z0 == 0.0:
     zPlane0 = Plane(Vector(0.0, 0.0, 0.0), Vector(0.0, 0.0, 1.0))
-    bcs.append(ReflectingBoundary(zPlane0))
+    bcs.append(ReflectingBoundary(db, zPlane0))
 
 for p in packages:
     for bc in bcs:
@@ -453,9 +453,7 @@ for p in packages:
 #-------------------------------------------------------------------------------
 # Construct a time integrator, and add the physics packages.
 #-------------------------------------------------------------------------------
-integrator = IntegratorConstructor(db)
-for p in packages:
-    integrator.appendPhysicsPackage(p)
+integrator = IntegratorConstructor(db, packages)
 integrator.lastDt = dt
 integrator.dtMin = dtMin
 integrator.dtMax = dtMax
