@@ -4,6 +4,7 @@
 #     --progress=plain        : Prints plain output to terminal instead of windowed version.
 #     --build-args SPEC=...   : Specify optional build argument to override. Default = gcc
 #                               e.g. --build-args SPEC=clang
+#     --build-arg UBUNTU_VERSION=latest : Use the current Ubuntu image (default: 26.04).
 
 # To build and run a spheral test:
 #   sudo env DOCKERBUILDKIT=1 docker build . --target spheral --tag spheral (--progress=plain) (--network none)
@@ -11,8 +12,8 @@
 #     --progress=plain        : Prints plain output to terminal instead of windowed version.
 #     --network none          : Simulate a build and run on a system with installed dependencies but no network.
 #     --build-args SPEC=...   : Specify the SPEC (must be the same as the spec for spheral-build-env) Default = gcc
-#                  JCXX=N     : Specify number of threads to build C++ portion of Spheral build. Default = 8
-#                  JPY=N      : Specify number of threads to build python portion of Spheral build. Default = 4
+#                  JCXX=N     : Specify number of threads to build C++ portion of Spheral build. Default = 2
+#                  JPY=N      : Specify number of threads to build python portion of Spheral build. Default = 2
 
 # To use an interactive terminal with built spheral-build-env or spheral img :
 #   sudo docker run -it (spheral-build-env/spheral)
@@ -22,7 +23,8 @@
 # -----------------------------------------------------------------------------
 # SPHERAL-BUILD-ENV
 # -----------------------------------------------------------------------------
-FROM ubuntu:24.04 AS spheral-build-env-local
+ARG UBUNTU_VERSION=26.04
+FROM ubuntu:${UBUNTU_VERSION} AS spheral-build-env-local
 
 ARG SPEC=gcc
 ARG HOST_CONFIG=docker-$SPEC
@@ -46,8 +48,8 @@ RUN apt-get update -y && \
         uuid \
         gettext \
         cmake \
-        openmpi-bin \
-        libopenmpi-dev \
+        mpich \
+        libmpich-dev \
         libncurses-dev \
         libgdbm-dev \
         libffi-dev \
@@ -104,7 +106,7 @@ FROM spheral-build-env AS spheral
 
 ARG SPEC=gcc
 ARG HOST_CONFIG=docker-$SPEC
-ARG JCXX=8
+ARG JCXX=4
 ARG JPY=4
 
 WORKDIR /home/spheral/workspace/
