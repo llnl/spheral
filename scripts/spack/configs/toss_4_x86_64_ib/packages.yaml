@@ -36,11 +36,11 @@ packages:
         environment: {}
         extra_rpaths: []
   cmake:
-    version: [3.25.2]
+    version: [3.30.5]
     buildable: false
     externals:
-    - spec: cmake@3.25.2
-      prefix: /usr/tce/packages/cmake/cmake-3.25.2
+    - spec: cmake@3.30.5
+      prefix: /usr/tce/packages/cmake/cmake-3.30.5
   gmake:
     version: [4.2.1]
     buildable: false

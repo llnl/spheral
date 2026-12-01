@@ -59,6 +59,7 @@ Notable changes include:
       * Axom updated to 0.15.0 for develop builds.
       * Sundials updated from 7.0.0 to 7.7.0.
       * Installs are moved from $spack/opts to $spack/../installs.
+      * Minimum CMake version from 3.24 to 3.29.2.
     * Update Spack spack-packages to v2026.10.1.
       * ROCM toolchain updated from 6.4.3 to 7.2.1.
         * Spack now rejects LLVM AMDGPU 7.2.1 or newer for Spheral releases through 2026.06.
@@ -67,17 +68,19 @@ Notable changes include:
       * CHAI updated from 2025.12.0 to 2026.07.0.
       * Spheral now links to `umpire::umpire`, removing deprecated Umpire target warnings from Spheral builds.
       * Corrected the external Automake version from 1.13.4 to 1.16.1 in the TOSS system configuration.
+    * Docker now uses 4 processors for the C++ and Pybind11 build portions.
   * Bug Fixes / improvements:
     * Added C++ parity coverage for Neighbor tests and corrected ConnectivityMap intersection validation to compare against computed results.
     * Added a dummy test that runs first in the performance test suite. This avoids an issue on certain machines where the first job run in an allocation is significantly slower.
     * Consistency fix for differentMatij material coupling in FSISPH.
     * GenerateRatioSphere accessing the wrong element when SPH = True.
     * Bugfix for strain-porosity in power-law compaction regime from Sean Wiggins (apparently the paper by Collins et al. had a typo).
-    * Another bugfix for Jaumann rate definition in all solid hydro packages (issue #534)
+    * Another bugfix for Jaumann rate definition in all solid hydro packages (issue #534).
     * Added new strain model PlasticBenzAsphaugStrain to DamageModel physics package.
-    * Fixed bugs affecting 2D rejecters in RejecterBase helper
-    * Fixed bugs for matplotlib plotting of polygons
+    * Fixed bugs affecting 2D rejecters in RejecterBase helper.
+    * Fixed bugs for matplotlib plotting of polygons.
     * The default damage coupling (PairMaxDamageNodeCoupling) was decoupling nodes in different NodeLists when damage is on, but this changed the behaviour of nodes without damage. We have removed the NodeList check from the decoupling criterion to avoid this side-effect.
+    * Some deprecated Hydro tests have been updated.
 
 Version v2026.06.0 -- Release date 2026-06-22
 ==============================================
