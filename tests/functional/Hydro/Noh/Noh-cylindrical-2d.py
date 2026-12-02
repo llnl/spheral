@@ -295,7 +295,6 @@ if KernelConstructor==NBSplineKernel:
 else:
     WT = TableKernel(KernelConstructor(), 1000)
 output("WT")
-kernelExtent = WT.kernelExtent
 
 #-------------------------------------------------------------------------------
 # Make the NodeList.
@@ -304,14 +303,12 @@ if solid:
     nodes1 = makeSolidNodeList("nodes1", eos,
                                hmin = hmin,
                                hmax = hmax,
-                               kernelExtent = kernelExtent,
                                hminratio = hminratio,
                                nPerh = nPerh)
 else:
     nodes1 = makeFluidNodeList("nodes1", eos,
                                hmin = hmin,
                                hmax = hmax,
-                               kernelExtent = kernelExtent,
                                hminratio = hminratio,
                                nPerh = nPerh)
 output("nodes1")
