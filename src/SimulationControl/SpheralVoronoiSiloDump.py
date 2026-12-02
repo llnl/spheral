@@ -435,7 +435,7 @@ def dumpPhysicsState(stateThingy,
         else:
             assert isinstance(stateThingy, State3d)
             ndim = 3
-        dataBase = eval("DataBase%id()" % ndim)
+        dataBase = eval("DataBase%id(2.0)" % ndim)
         assert state.fieldNameRegistered(HydroFieldNames.mass)
         mass = state.scalarFields(HydroFieldNames.mass)
         for nodes in mass.nodeListPtrs():

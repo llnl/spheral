@@ -75,7 +75,7 @@ def JWfailStrain(P, S, psr):
 #-------------------------------------------------------------------------------
 # Generate the state and derivatives objects.
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(1.0)
 db.appendNodes(nodes)
 packages = vector_of_Physics()
 packages.append(damage)

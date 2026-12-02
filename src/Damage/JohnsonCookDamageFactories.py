@@ -54,7 +54,7 @@ from SpheralCompiledPackages import mortonOrderIndices%(ndim)sd as mortonOrderIn
 
         # Assign a unique ordering to the nodes so we can step through them
         # in a domain independent manner.
-        db = DataBase()
+        db = DataBase(1.0)
         db.appendNodeList(nodeList)
         keyList = mortonOrderIndices(db);
         orderingList = nodeOrdering(keyList);

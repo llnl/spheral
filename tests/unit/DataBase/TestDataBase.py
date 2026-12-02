@@ -54,7 +54,7 @@ nodes1.setVelocity(VectorField1d(nodes1, v1))
 nodes2.setVelocity(VectorField1d(nodes2, v2))
 nodes3.setVelocity(VectorField1d(nodes3, v3))
 
-db = DataBase1d()
+db = DataBase1d(1.0)
 output('db')
 output('db.appendNodeList(nodes1)')
 output('db.appendNodeList(nodes2)')
