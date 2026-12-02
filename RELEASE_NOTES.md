@@ -33,6 +33,7 @@ Notable changes include:
       * Allows the value class to inherit from the view class, mirroring our other value/view implementations.
       * The dynamic stack limit on-device is no longer increased by default.
     * FacetedVolumes (Box1d, Polygon, and Polyhedron) now can optionally check if a line segment intersects just the boundary (instead of counting segments on the interior as intersecting). Default is old behavior such that interior segments are counted as intersecting.
+    * performance_analysis.py now has a --max-months input to set how many months of data to use for the statistics.
 
   * Build changes / improvements:
     * Major overhaul to CMake system:

@@ -181,6 +181,7 @@ The general procedure to comparing performance regression tests is:
   Removing the ``--ref`` input will default to comparing to benchmark timings in ``/usr/WS2/sduser/Spheral/benchmark``.
   Timing trees can be displayed using the ``--display`` flag.
   The script above computes the mean (:math:`\mu`) and standard deviation (:math:`\sigma`) of the inclusive average time per rank (``Avg time/rank``) timers for each test in the reference (or benchmark) data.
+  By default, the statistics are gathered for data going back 3 months. This can be adjusted using the ``--max-months`` input if desired.
   It computes a timing threshold using:
 
   .. math::
