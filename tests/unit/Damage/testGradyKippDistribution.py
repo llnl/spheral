@@ -54,7 +54,7 @@ kernelExtent = WT.kernelExtent
 # Create the NodeLists.
 #-------------------------------------------------------------------------------
 nodes = makeSolidNodeList("test nodes", eos, NullStrength())
-db = DataBase()
+db = DataBase(kernelExtent)
 db.appendNodeList(nodes)
 
 #-------------------------------------------------------------------------------

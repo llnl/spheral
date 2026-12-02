@@ -573,7 +573,7 @@ if restoreCycle is None:
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node lists.
 #-------------------------------------------------------------------------------
-db = DataBase3d()
+db = DataBase3d(kernelExtent)
 for n in nodeSet:
     db.appendNodeList(n)
 del n

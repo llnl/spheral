@@ -23,7 +23,7 @@ class DataBase:
 
     #...........................................................................
     # Constructors
-    def pyinit(self, kernelExtent=("const Scalar", "2.0")):
+    def pyinit(self, kernelExtent="const Scalar"):
         "Construct a DataBase with the kernel extent used by its Neighbor."
 
     #...........................................................................

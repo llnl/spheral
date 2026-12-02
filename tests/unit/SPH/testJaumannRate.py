@@ -95,7 +95,7 @@ output("mpi.reduce(nodes.numInternalNodes, mpi.MIN)")
 output("mpi.reduce(nodes.numInternalNodes, mpi.MAX)")
 output("mpi.reduce(nodes.numInternalNodes, mpi.SUM)")
 
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 db.appendNodeList(nodes)
 
 pos = nodes.positions()

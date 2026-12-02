@@ -488,7 +488,7 @@ if restoreCycle is None:
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 for nodes in nodeLists:
     db.appendNodeList(nodes)
 del nodes

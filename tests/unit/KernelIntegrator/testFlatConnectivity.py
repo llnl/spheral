@@ -100,7 +100,7 @@ output("nodes.numNodes")
 #-------------------------------------------------------------------------------
 # Create DataBase
 #-------------------------------------------------------------------------------
-dataBase = DataBase()
+dataBase = DataBase(kernelExtent)
 dataBase.appendNodeList(nodes)
 output("dataBase")
 

@@ -97,7 +97,7 @@ class TestDistributeByPosition2d(unittest.TestCase):
                 nodes.Hfield()[i] = Hi
 
         # Put the distributed NodeLists into a DataBase.
-        self.dataBase = DataBase2d()
+        self.dataBase = DataBase2d(self.WT.kernelExtent)
         self.dataBase.appendNodeList(self.nodes1)
         self.dataBase.appendNodeList(self.nodes2)
         self.dataBase.appendNodeList(self.nodes3)

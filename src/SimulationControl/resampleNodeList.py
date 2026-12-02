@@ -129,7 +129,7 @@ def resampleNodeList(nodes,
     # If we're parallel we need distributed ghost nodes.
     bcs = vector_of_Boundary()
     if mpi.procs > 1:
-        db = DataBase()
+        db = DataBase(W.kernelExtent)
         db.appendNodeList(nodes)
         db.appendNodeList(newnodes)
         nodes.neighbor().updateNodes()
@@ -159,7 +159,7 @@ def resampleNodeList(nodes,
         nodes.deleteNodes(nodes2kill)
 
         # Now we need to remove any nodes from the target set that overlap with the mask nodes.
-        db = DataBase()
+        db = DataBase(W.kernelExtent)
         db.appendNodeList(newnodes)
         db.appendNodeList(masknodes)
         newnodes.neighbor().updateNodes()
@@ -193,7 +193,7 @@ def resampleNodeList(nodes,
         newnodes.deleteNodes(nodes2kill)
 
     # Build the connectivity so we can do the overlay.
-    db = DataBase()
+    db = DataBase(W.kernelExtent)
     db.appendNodeList(nodes)
     db.appendNodeList(newnodes)
     nodes.neighbor().updateNodes()

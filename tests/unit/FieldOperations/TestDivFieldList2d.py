@@ -117,7 +117,7 @@ neighborTimer.stop()
 neighborTimer.printStatus()
 
 # Construct a DataBase to hold our two node lists
-db = DataBase2d()
+db = DataBase2d(kernelExtent)
 output('db')
 output('db.appendNodeList(nodes1)')
 output('db.appendNodeList(nodes2)')

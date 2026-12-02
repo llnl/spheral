@@ -164,7 +164,7 @@ class TestMortonOrderRedistribute3d(unittest.TestCase):
                 nodes.Hfield()[i] = Hi
 
         # Put the distributed NodeLists into a DataBase.
-        self.dataBase = DataBase3d()
+        self.dataBase = DataBase3d(self.WT.kernelExtent)
         self.dataBase.appendNodeList(self.nodes1)
         self.dataBase.appendNodeList(self.nodes2)
         self.dataBase.appendNodeList(self.nodes3)

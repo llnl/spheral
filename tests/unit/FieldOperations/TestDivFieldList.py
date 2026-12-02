@@ -95,7 +95,7 @@ nodes2.massDensity[:] = [rho2]*nodes2.numNodes
 nodes1.updateWeight()
 nodes2.updateWeight()
 
-db = DataBase1d()
+db = DataBase1d(kernelExtent)
 output('db')
 output('db.appendNodeList(nodes1)')
 output('db.appendNodeList(nodes2)')

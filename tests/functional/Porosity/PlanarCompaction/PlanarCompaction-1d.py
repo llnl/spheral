@@ -296,7 +296,7 @@ for i in range(nodes.numInternalNodes):
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 for n in nodeSet:
     db.appendNodeList(n)
 del n

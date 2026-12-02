@@ -52,7 +52,7 @@ bclist = []
 # Iterate the H's to something reasonable.
 #===============================================================================
 def iterateThoseHs(nodes):
-    db = DataBase()
+    db = DataBase(BSplineKernel().kernelExtent)
     db.appendNodeList(nodes)
     db.updateNeighbors()
     for bc in bclist:

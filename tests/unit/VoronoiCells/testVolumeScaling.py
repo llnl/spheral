@@ -63,7 +63,7 @@ eos = GammaLawGas(gamma, mu, units)
 #-------------------------------------------------------------------------------
 # Create DataBase and node list
 #-------------------------------------------------------------------------------
-dataBase = DataBase()
+dataBase = DataBase(2.0)
 nodes = makeFluidNodeList("nodes", eos,
                           hmin = 1.0e-10,
                           hmax = 1.0e10,

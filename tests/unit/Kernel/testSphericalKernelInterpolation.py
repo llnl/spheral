@@ -70,7 +70,7 @@ for W in (W3,):
         H[numInternal + i].xx = ghostvals[i][3]
 
     # Build the DataBase and connectivity
-    db = DataBase1d()
+    db = DataBase1d(W.etamax)
     db.appendNodeList(nodes)
     db.updateConnectivityMap(False, False, False)
     cm = db.connectivityMap()

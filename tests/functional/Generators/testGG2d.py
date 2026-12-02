@@ -244,7 +244,7 @@ for i in range(n):
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 output("db")
 for nodes in nodeSet:
     db.appendNodeList(nodes)

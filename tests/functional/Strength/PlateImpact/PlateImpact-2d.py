@@ -522,7 +522,7 @@ ybc1 = ReflectingBoundary2d(yPlane1)
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase2d()
+db = DataBase2d(kernelExtent)
 for nodes in nodeLists:
     db.appendNodeList(nodes)
 output('db')

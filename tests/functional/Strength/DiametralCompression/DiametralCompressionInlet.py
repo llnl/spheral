@@ -417,7 +417,7 @@ distributeNodes((nodesSpecimen,generatorSpecimen),(nodesDriver,generatorDriver),
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node lists.
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 for n in nodeListSet:
     db.appendNodeList(n)
     print(n.name)

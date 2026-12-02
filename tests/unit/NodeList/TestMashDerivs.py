@@ -110,7 +110,7 @@ xbc1 = ReflectingBoundary1d(xPlane1)
 bcList = [xbc0, xbc1]
 
 # Construct a DataBase to hold our node list
-db = DataBase1d()
+db = DataBase1d(kernelExtent)
 output('db')
 output('db.appendNodeList(nodes1)')
 output('db.numNodeLists')

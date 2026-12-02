@@ -168,7 +168,7 @@ nodes1.massDensity(ScalarField("tmp", nodes1, rho1))
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(kernelExtent)
 output("db")
 output("db.appendNodeList(nodes1)")
 output("db.numNodeLists")

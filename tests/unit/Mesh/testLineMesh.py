@@ -300,7 +300,7 @@ class UniformLineMeshTests(unittest.TestCase, LineMeshGenericTests):
             pos[i] = Vector(xnodes[i])
             H[i] = SymTensor(1.0/(2.0*self.dxmax))
         # Iterate the H tensors to somthing reasonable.
-        db = DataBase()
+        db = DataBase(BSplineKernel().kernelExtent)
         db.appendNodeList(self.nodes)
         db.updateNeighbors()
         bclist = makeBoundaryList(db)
@@ -381,7 +381,7 @@ class UniformGapLineMeshTests(unittest.TestCase, LineMeshGenericTests):
             pos[i] = Vector(xnodes[i])
             H[i] = SymTensor(1.0/(2.0*dxavg))
         # Iterate the H tensors to somthing reasonable.
-        db = DataBase()
+        db = DataBase(BSplineKernel().kernelExtent)
         db.appendNodeList(self.nodes)
         db.updateNeighbors()
         bclist = makeBoundaryList(db)
@@ -458,7 +458,7 @@ class RandomLineMeshTests(unittest.TestCase, LineMeshGenericTests):
             pos[i] = Vector(xnodes[i])
             H[i] = SymTensor(1.0/(2.0*self.dxmax))
         # Iterate the H tensors to somthing reasonable.
-        db = DataBase()
+        db = DataBase(BSplineKernel().kernelExtent)
         db.appendNodeList(self.nodes)
         db.updateNeighbors()
         bclist = makeBoundaryList(db)

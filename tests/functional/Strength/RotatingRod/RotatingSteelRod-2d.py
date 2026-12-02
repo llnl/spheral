@@ -216,7 +216,7 @@ if restoreCycle is None:
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(kernelExtent)
 db.appendNodeList(nodes)
 output("db")
 output("db.numNodeLists")

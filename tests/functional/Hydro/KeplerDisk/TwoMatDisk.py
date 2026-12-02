@@ -339,7 +339,7 @@ eos2.externalPressure = externalPressure
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 output('db')
 output('db.appendNodeList(diskNodes1)')
 output('db.appendNodeList(diskNodes2)')

@@ -96,7 +96,7 @@ def createNodes(gens, dx):
         rho[i] = 1.0 + xi.magnitude2()
         vel[i] = xi
 
-    db = DataBase()
+    db = DataBase(W.kernelExtent)
     db.appendNodeList(nodes)
     nodes._neighbor.updateNodes()
     db.updateConnectivityMap()

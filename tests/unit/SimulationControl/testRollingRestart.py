@@ -43,7 +43,7 @@ gen = GenerateNodeDistribution1d(n = nx,
 distributeNodes1d((nodes, gen))
 nodes.specificThermalEnergy(ScalarField("tmp", nodes, 1.0))
 
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 db.appendNodeList(nodes)
 
 hydro = SPH(dataBase = db,

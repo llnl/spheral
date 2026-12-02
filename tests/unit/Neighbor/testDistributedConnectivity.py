@@ -151,7 +151,7 @@ if randomizeNodes:
 #-------------------------------------------------------------------------------
 # Make the DataBase
 #-------------------------------------------------------------------------------
-dataBase = DataBase()
+dataBase = DataBase(kernelExtent)
 dataBase.appendNodeList(nodes)
 output("dataBase")
 output("dataBase.numNodeLists")

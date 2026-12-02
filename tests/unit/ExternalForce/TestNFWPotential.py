@@ -104,7 +104,7 @@ neighborTimer.printStatus()
 # Note: No boundary conditions.
 
 # Construct a DataBase to hold our node list
-db = DataBase2d()
+db = DataBase2d(WT.kernelExtent)
 output('db')
 output('db.appendNodeList(nodes1)')
 output('db.numNodeLists')

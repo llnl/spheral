@@ -113,7 +113,7 @@ output('nodes2.massDensity[:]')
 output('nodes1.updateWeight()')
 output('nodes2.updateWeight()')
 
-db = DataBase1d()
+db = DataBase1d(kernelExtent)
 output('db')
 output('db.appendNodeList(nodes1)')
 output('db.appendNodeList(nodes2)')

@@ -168,7 +168,7 @@ output("nodes.nodesPerSmoothingScale")
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-dataBase = DataBase()
+dataBase = DataBase(kernelExtent)
 dataBase.appendNodeList(nodes)
 output("dataBase")
 output("dataBase.numNodeLists")

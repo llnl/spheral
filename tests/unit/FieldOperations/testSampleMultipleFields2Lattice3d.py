@@ -65,7 +65,7 @@ class TestSampleMultipleFields2Lattice3d(TestSampleMultipleFields2Lattice,
         self.nodes.velocity(VectorField("tmp", self.nodes, self.v0))
         self.nodes.specificThermalEnergy(ScalarField("tmp", self.nodes, self.eps0))
 
-        self.db = DataBase()
+        self.db = DataBase(self.WT.kernelExtent)
         self.db.appendNodeList(self.nodes)
 
         # Create the boundary conditions.

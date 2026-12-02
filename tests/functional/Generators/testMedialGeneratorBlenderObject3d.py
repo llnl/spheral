@@ -67,7 +67,7 @@ distributeNodes((nodes, generator))
 #-------------------------------------------------------------------------------
 # Drop a viz file for inspection.
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 for nodes in nodeSet:
     db.appendNodeList(nodes)
 vizfile = siloPointmeshDump(baseName = "test_medial_maxiter=%i_tol=%g" % (maxIterations, fracTol),

@@ -105,7 +105,7 @@ nodes1.velocity(VectorField("tmp", nodes1, Vector(vx1, 0.0)))
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 db.appendNodeList(nodes1)
 
 #-------------------------------------------------------------------------------

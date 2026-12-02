@@ -229,7 +229,7 @@ if restoreCycle is None:
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase2d()
+db = DataBase2d(kernelExtent)
 db.appendNodeList(nodes)
 db.appendNodeList(nodesDamaged)
 output('db')
