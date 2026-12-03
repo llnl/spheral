@@ -15,6 +15,7 @@ if (not SpheralConfigs.timers_enabled()):
 
 # Require ATS to respect the nn options for Slurm
 configuration.machine.strict_nn = True
+configuration.machine.distribution = "block"
 
 # Get options from ats
 opts = getOptions()
