@@ -13,6 +13,9 @@ if (not SpheralConfigs.timers_enabled()):
     log("WARNING: Timers not enabled, skipping performance tests. Configure Spheral w/ -DSPHERAL_ENABLE_TIMERS=On", echo=True)
     sys.exit(0)
 
+# Require ATS to respect the nn options for Slurm
+configuration.machine.strict_nn = True
+
 # Get options from ats
 opts = getOptions()
 
@@ -54,6 +57,8 @@ try:
 except:
     log("Machine name not recognized", echo=True)
     raise Exception
+
+cores_per_node = int(num_cores/num_nodes)
 
 def gather_files(manager):
     '''

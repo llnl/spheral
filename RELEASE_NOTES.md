@@ -52,6 +52,7 @@ Notable changes include:
     * Performance testing and CI improvements:
       * Enable CI to run for Debug HIP builds.
       * Documentation-only branches now use lightweight CI instead of the full build and test pipeline.
+      * Tests that use a whole node now get the `--nn=1` flag.
     * Changing LC GNU compiler to 13.3.1.
     * Using Hubcast instead of Gitlab mirroring to run CI on LC machines.
     * Update to Spack 1.2.2 as well as some TPLS:
@@ -62,14 +63,14 @@ Notable changes include:
       * Installs are moved from $spack/opts to $spack/../installs.
       * Minimum CMake version from 3.24 to 3.29.2.
     * Update Spack spack-packages to v2026.10.1.
-      * ROCM toolchain updated from 6.4.3 to 7.2.1.
+      * Added ROCM 7.2.1 toolchain, although it is not the default.
         * Spack now rejects LLVM AMDGPU 7.2.1 or newer for Spheral releases through 2026.06.
       * LC Cray builds now use external CMake 3.29.2 instead of 3.24.2 for LLVM Flang runtime library detection.
-      * Cray MPICH updated from 9.0.1 to 9.1.0.
       * CHAI updated from 2025.12.0 to 2026.07.0.
       * Spheral now links to `umpire::umpire`, removing deprecated Umpire target warnings from Spheral builds.
       * Corrected the external Automake version from 1.13.4 to 1.16.1 in the TOSS system configuration.
     * Docker now uses 4 processors for the C++ and Pybind11 build portions.
+
   * Bug Fixes / improvements:
     * Added C++ parity coverage for Neighbor tests and corrected ConnectivityMap intersection validation to compare against computed results.
     * Added a dummy test that runs first in the performance test suite. This avoids an issue on certain machines where the first job run in an allocation is significantly slower.

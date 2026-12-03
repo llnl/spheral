@@ -5,6 +5,7 @@
 import os
 import numpy as np
 from dataclasses import dataclass
+import inspect
 
 # General number of SPH nodes per core
 # 5k-10k nodes per core for 3d, 1k nodes per core for 2d
@@ -75,11 +76,15 @@ class TestParams:
         """
         import time
         self.set_gen_inputs()
+        cores_per_node = inspect.stack()[1].frame.f_globals["cores_per_node"]
         test_file = self.get_test_file(test_path)
         test_inps = []
         ats_args_0 = dict(script=test_file,
                           np=self.ncores,
                           nt=threads)
+        # One test per node when necessary
+        if (self.ncores and int(self.ncores*threads) == cores_per_node):
+            ats_args_0.update(nn=1)
         for tname, tt in self.test_vars.items():
             full_test_name = self.test_name + tname
             finps = f"--adiakData 'test_name: {full_test_name}, test_base: {self.test_name}, test_var: {tname}' {tt.test_inps} {self.gen_inp}"
@@ -236,16 +241,19 @@ class EvalDerivs(TestParams):
     def __init__(self, ncores, nnodes):
         # Overwrite certain ats options for GPU tests
         gpu_dict = dict(raja_test=True, np=1, nt=1, ngpu=1, nn=1)
-        raja_cpu_dict = dict(raja_test=True, np=int(ncores/8), nt=2)
-        cpu_dict = dict(raja_test=False, np=int(ncores/8), nt=2)
+        raja_cpu_dict = dict(raja_test=True, np=int(ncores/8), nt=2, nn=1)
+        cpu_dict = dict(raja_test=False, np=int(ncores/8), nt=2, nn=1)
+        raja_cpu2_dict = dict(raja_test=True, np=int(ncores/4), nt=2, nn=1)
         super().__init__("EVALDERIV",
                          "unit/SPH/evalDerivsRun.py",
                          {"SOLIDSPH60": PerfTest(test_inps="--nx 60 --solid True", ats_inps=cpu_dict),
                           "SOLIDSPHGPU60": PerfTest(test_inps="--nx 60 --solid True --raja True", ats_inps=gpu_dict),
                           "SOLIDSPHRAJA60": PerfTest(test_inps="--nx 60 --solid True --raja True", ats_inps=raja_cpu_dict),
+                          "SOLIDSPHRAJA60_FULLNODE": PerfTest(test_inps="--nx 60 --solid True --raja True", ats_inps=raja_cpu2_dict),
                           "SOLIDSPH80": PerfTest(test_inps="--nx 80 --solid True", ats_inps=cpu_dict),
                           "SOLIDSPHGPU80": PerfTest(test_inps="--nx 80 --solid True --raja True", ats_inps=gpu_dict),
-                          "SOLIDSPHRAJA80": PerfTest(test_inps="--nx 80 --solid True --raja True", ats_inps=raja_cpu_dict)})
+                          "SOLIDSPHRAJA80": PerfTest(test_inps="--nx 80 --solid True --raja True", ats_inps=raja_cpu_dict),
+                          "SOLIDSPHRAJA80_FULLNODE": PerfTest(test_inps="--nx 80 --solid True --raja True", ats_inps=raja_cpu2_dict)})
 
     def set_gen_inputs(self):
         steps = 5
