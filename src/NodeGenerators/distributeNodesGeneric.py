@@ -12,7 +12,7 @@ def distributeNodesGeneric(listOfNodeTuples,
                            RedistributeNodesType):
 
     # We'll build the NodeLists into a DataBase.
-    db = DataBaseType()
+    db = DataBaseType(2.0)
 
     # Assign nodes to domains by globalNodeID as a first cut.
     numNodesPerProcess = [0]
