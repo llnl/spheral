@@ -215,7 +215,7 @@ dataDir = os.path.join(dataDirBase,
 refDir = os.path.join("Reference",
                        hydroType,
                        damageName,
-
+                       str(strainType),
                        "nx=%i" % nx,
                        "k=%4.2f_m=%4.2f" % (kWeibull, mWeibull))
 
