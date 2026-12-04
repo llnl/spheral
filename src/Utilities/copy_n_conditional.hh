@@ -32,9 +32,23 @@ copy_n_conditional(const InContainer& source,
     return true;
   }
 
-  if constexpr (requires { dest.resize(std::size_t{0}); }) {
-    dest.resize(destOffset + numSource);
-    std::copy_n(source.begin() + sourceOffset, numSource, dest.begin() + destOffset);
+  if constexpr (requires {
+    dest.insert(dest.end(),
+                source.begin() + sourceOffset,
+                source.begin() + sourceOffset + numSource);
+  }) {
+    // Fill any existing destination storage first, then construct only the
+    // overflow elements directly from the source range.  In particular, this
+    // avoids resize() default-constructing vector elements which copy_n would
+    // immediately overwrite.
+    if (destOffset > dest.size()) return false;
+    const auto numExisting = std::min(numSource, dest.size() - destOffset);
+    std::copy_n(source.begin() + sourceOffset,
+                numExisting,
+                dest.begin() + destOffset);
+    dest.insert(dest.end(),
+                source.begin() + sourceOffset + numExisting,
+                source.begin() + sourceOffset + numSource);
     return true;
   }
 
