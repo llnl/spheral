@@ -65,7 +65,6 @@ commandLine(seed = "lattice",
             linearReconstruction = True,
 
             # Artificial Viscosity
-            Qconstructor = MonaghanGingoldViscosity,
             Cl = 1.0,
             Cq = 0.75,
             epsilon2 = 1e-2,
@@ -300,28 +299,11 @@ output("db.numNodeLists")
 output("db.numFluidNodeLists")
 
 #-------------------------------------------------------------------------------
-# Construct the artificial viscosity.
-#-------------------------------------------------------------------------------
-if not gsph:
-    q = Qconstructor(Cl, Cq, linearInExpansion)
-    q.epsilon2 = epsilon2
-    q.limiter = Qlimiter
-    q.balsaraShearCorrection = balsaraCorrection
-    output("q")
-    output("q.Cl")
-    output("q.Cq")
-    output("q.epsilon2")
-    output("q.limiter")
-    output("q.balsaraShearCorrection")
-    output("q.linearInExpansion")
-    output("q.quadraticInExpansion")
-
-#-------------------------------------------------------------------------------
 # Construct the hydro physics object.
 #-------------------------------------------------------------------------------
 if crksph:
     hydro = CRKSPH(dataBase = db,
-                   Q = q,
+                   W = WT,
                    filter = filter,
                    cfl = cfl,
                    compatibleEnergyEvolution = compatibleEnergy,
@@ -360,7 +342,6 @@ elif gsph:
 elif psph:
     hydro = PSPH(dataBase = db,
                  W = WT,
-                 Q = q,
                  filter = filter,
                  cfl = cfl,
                  useVelocityMagnitudeForDt = useVelocityMagnitudeForDt,
@@ -371,9 +352,8 @@ elif psph:
                  HUpdate = HUpdate,
                  XSPH = XSPH)
 else:
-    hydro = SPH(dataBase = db,
-                W = WT, 
-                Q = q,
+    hydro = Spheral.SPH(dataBase = db,
+                W = WT,
                 cfl = cfl,
                 compatibleEnergyEvolution = compatibleEnergy,
                 evolveTotalEnergy = evolveTotalEnergy,
@@ -382,11 +362,30 @@ else:
                 densityUpdate = densityUpdate,
                 XSPH = XSPH,
                 HUpdate = HUpdate)
+#-------------------------------------------------------------------------------
+# Construct the artificial viscosity.
+#-------------------------------------------------------------------------------
+if not gsph:
+    q = hydro.Q
+    q.Cl = Cl
+    q.Cq = Cq
+    q.linearInExpansion = linearInExpansion
+    q.epsilon2 = epsilon2
+    q.limiter = Qlimiter
+    q.balsaraShearCorrection = balsaraCorrection
+    output("q")
+    output("q.Cl")
+    output("q.Cq")
+    output("q.epsilon2")
+    output("q.limiter")
+    output("q.balsaraShearCorrection")
+    output("q.linearInExpansion")
+    output("q.quadraticInExpansion")
+
 output("hydro")
 output("hydro.cfl")
 output("hydro.compatibleEnergyEvolution")
 output("hydro.densityUpdate")
-output("hydro.HEvolution")
 
 packages = [hydro]
 
