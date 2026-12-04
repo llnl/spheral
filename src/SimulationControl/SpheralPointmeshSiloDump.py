@@ -55,7 +55,7 @@ def dumpPhysicsState(stateThingy,
         derivs = None
         assert currentTime is not None
         assert currentCycle is not None
-        dataBase = eval("DataBase%s()" % dim)
+        dataBase = eval("DataBase%s(2.0)" % dim)
         assert state.fieldNameRegistered(HydroFieldNames.mass)
         mass = state.scalarFields(HydroFieldNames.mass)
         for nodes in mass.nodeListPtrs():

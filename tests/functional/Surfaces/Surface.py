@@ -43,6 +43,7 @@ class dSurface(object):
     def renormMat(self):
         f = open(self.file, 'w')
         f.write("i\tSi\txi\n")
+        self.db.updateNeighbors()
         self.db.updateConnectivityMap(True)
         cm = self.db.connectivityMap()
         for i in range(self.nodes.numInternalNodes):
@@ -260,7 +261,7 @@ if restoreCycle is None:
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(kernelExtent)
 output("db")
 output("db.appendNodeList(nodes1)")
 output("db.numNodeLists")

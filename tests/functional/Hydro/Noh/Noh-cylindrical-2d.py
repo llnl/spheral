@@ -295,7 +295,6 @@ if KernelConstructor==NBSplineKernel:
 else:
     WT = TableKernel(KernelConstructor(), 1000)
 output("WT")
-kernelExtent = WT.kernelExtent
 
 #-------------------------------------------------------------------------------
 # Make the NodeList.
@@ -304,14 +303,12 @@ if solid:
     nodes1 = makeSolidNodeList("nodes1", eos,
                                hmin = hmin,
                                hmax = hmax,
-                               kernelExtent = kernelExtent,
                                hminratio = hminratio,
                                nPerh = nPerh)
 else:
     nodes1 = makeFluidNodeList("nodes1", eos,
                                hmin = hmin,
                                hmax = hmax,
-                               kernelExtent = kernelExtent,
                                hminratio = hminratio,
                                nPerh = nPerh)
 output("nodes1")
@@ -359,9 +356,10 @@ for nodeID in range(nodes1.numNodes):
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 output("db")
 output("db.appendNodeList(nodes1)")
+db.updateNeighbors()
 output("db.numNodeLists")
 output("db.numFluidNodeLists")
 
@@ -555,8 +553,8 @@ elif boolCullenViscosity:
 #-------------------------------------------------------------------------------
 xPlane0 = Plane(Vector(0.0, 0.0), Vector(1.0, 0.0))
 yPlane0 = Plane(Vector(0.0, 0.0), Vector(0.0, 1.0))
-xbc0 = ReflectingBoundary(xPlane0)
-ybc0 = ReflectingBoundary(yPlane0)
+xbc0 = ReflectingBoundary(db, xPlane0)
+ybc0 = ReflectingBoundary(db, yPlane0)
 
 for p in packages:
     if thetaFactor in (0.5, ):

@@ -435,11 +435,12 @@ def dumpPhysicsState(stateThingy,
         else:
             assert isinstance(stateThingy, State3d)
             ndim = 3
-        dataBase = eval("DataBase%id()" % ndim)
+        dataBase = eval("DataBase%id(2.0)" % ndim)
         assert state.fieldNameRegistered(HydroFieldNames.mass)
         mass = state.scalarFields(HydroFieldNames.mass)
         for nodes in mass.nodeListPtrs():
             dataBase.appendNodeList(nodes)
+        dataBase.updateNeighbors()
         dataBase.updateConnectivityMap(False, False, False)
 
     assert state is not None and dataBase is not None
@@ -450,12 +451,11 @@ def dumpPhysicsState(stateThingy,
     # Make sure the ghost nodes are set for the Voronoi tessellation work
     for nodes in dataBase.nodeLists:
         nodes.numGhostNodes = 0
-        nodes.neighbor().updateNodes()
+    dataBase.updateNeighbors()
     for bc in boundaries:
         bc.setAllGhostNodes(dataBase)
         bc.finalizeGhostBoundary()
-        for nodes in dataBase.nodeLists:
-            nodes.neighbor().updateNodes()
+        dataBase.updateNeighbors()
     dataBase.updateConnectivityMap(False, False, False)
 
     # Did the user specify any data to be dumped?

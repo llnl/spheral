@@ -148,7 +148,7 @@ nodes2.neighbor = neighbor2
 output('nodes1.updateWeight()')
 output('nodes2.updateWeight()')
 
-db = DataBase2d()
+db = DataBase2d(kernelExtent)
 output('db')
 output('db.appendNodeList(nodes1)')
 output('db.appendNodeList(nodes2)')

@@ -138,7 +138,7 @@ print("position 0 has {0} and position N has {1}".format((pos[0].x - x0),pos[nx1
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 output("db")
 output("db.appendNodeList(nodes1)")
 output("db.numNodeLists")

@@ -70,7 +70,7 @@ bclist = []
 # Iterate the H's to something reasonable.
 #===============================================================================
 def iterateThoseHs(nodes):
-    db = DataBase()
+    db = DataBase(BSplineKernel().kernelExtent)
     db.appendNodeList(nodes)
     for bc in bclist:
         bc.setAllGhostNodes(db)

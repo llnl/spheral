@@ -54,7 +54,7 @@ class Generate2dTestSetup:
         self.WT = TableKernel2d(BSplineKernel2d())
 
         # Construct the NodeLists to be distributed
-        self.dataBase = DataBase2d()
+        self.dataBase = DataBase2d(kernelExtent)
         self.dataBase.updateConnectivityMap()
         if asph:
             self.nodes1 = AsphNodeList2d("nodes 1", self.eos, self.WT, self.WT)

@@ -245,7 +245,7 @@ for i in range(nodes.numInternalNodes):
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(kernelExtent)
 output("db")
 for nodes in nodeSet:
     output("db.appendNodeList(nodes)")

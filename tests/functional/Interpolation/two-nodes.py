@@ -161,7 +161,7 @@ pos[1]  = Vector(x1,0.5)
 #-------------------------------------------------------------------------------
 # DataBase
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 db.appendNodeList(nodes)
 
 from siloPointmeshDump import siloPointmeshDump

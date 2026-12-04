@@ -94,7 +94,7 @@ updateFields()
 dumper.dump(0.0, 0)
 
 # Do some relaxation of the points.
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 db.appendNodeList(nodes)
 relaxer = relaxNodeDistribution(db,
                                 starBoundary,

@@ -99,7 +99,7 @@ output("mpi.reduce(nodes1.numInternalNodes, mpi.SUM)")
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 output("db")
 output("db.appendNodeList(nodes1)")
 output("db.numNodeLists")

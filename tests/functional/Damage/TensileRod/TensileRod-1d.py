@@ -173,7 +173,6 @@ commandLine(length = 3.0,
             vizCycle = None,
             vizTime = 10.0,
 
-            testtol = 1.0e-4,
             clearDirectories = False,
             dataDirBase = "dumps-TensileRod-1d",
             checkRef = False,
@@ -185,9 +184,11 @@ commandLine(length = 3.0,
 if isinstance(strainType,str):
     strainType = eval(strainType)
 
-# On the IBM BlueOS machines we have some tolerance issues...
-if "SYS_TYPE" in os.environ and os.environ["SYS_TYPE"] == "blueos_3_ppc64le_ib_p9":
-    testtol *= 20.0
+# On the Cray machines we have some tolerance issues...
+if "SYS_TYPE" in os.environ and os.environ["SYS_TYPE"] == "toss_4_x86_64_ib_cray":
+    testtol = 2e-3
+else:
+    testtol = 1.0e-4
 
 hydroType = hydroType.upper()
 assert hydroType in ("SPH", "CRKSPH", "FSISPH")
@@ -215,7 +216,7 @@ dataDir = os.path.join(dataDirBase,
 refDir = os.path.join("Reference",
                        hydroType,
                        damageName,
-
+                       str(strainType),
                        "nx=%i" % nx,
                        "k=%4.2f_m=%4.2f" % (kWeibull, mWeibull))
 
@@ -414,7 +415,7 @@ if initialBreakRadius > 0.0:
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 for n in nodeSet:
     db.appendNodeList(n)
 del n

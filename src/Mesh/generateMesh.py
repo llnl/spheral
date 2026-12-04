@@ -22,7 +22,7 @@ def genericGenerateMesh(nodeLists,
 
     # If needed look up boundary ranges.
     if xmin is None or xmax is None:
-        db = DataBase()
+        db = DataBase(1.0)
         for nodes in nodeLists:
             db.appendNodeList(nodes)
         Vector = eval("Vector{}d".format(db.nDim))

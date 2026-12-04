@@ -288,7 +288,7 @@ if restoreCycle is None:
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase2d()
+db = DataBase2d(kernelExtent)
 for n in nodeSet:
     db.appendNodeList(n)
 del n

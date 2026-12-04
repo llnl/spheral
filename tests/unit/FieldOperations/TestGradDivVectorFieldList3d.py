@@ -95,7 +95,7 @@ nodes1.neighbor = neighbor1
 #output('nodes.updateMassDensity(W)')
 output('nodes1.updateWeight()')
 
-db = DataBase3d()
+db = DataBase3d(kernelExtent)
 output('db')
 output('db.appendNodeList(nodes1)')
 output('db.numNodeLists')

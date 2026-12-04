@@ -80,7 +80,7 @@ nodes1.setMassDensity(ScalarField2d(nodes1, rho1))
 
 nodes1.updateWeight()
 
-db = DataBase2d()
+db = DataBase2d(kernelExtent)
 output('db')
 output('db.appendNodeList(nodes1)')
 output('db.numNodeLists')

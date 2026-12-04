@@ -294,7 +294,7 @@ for nodes in nodeSet:
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(kernelExtent)
 output("db")
 for nodes in nodeSet:
     output("db.appendNodeList(nodes)")

@@ -317,7 +317,7 @@ del n
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(kernelExtent)
 output("db")
 for n in nodeSet:
     db.appendNodeList(n)

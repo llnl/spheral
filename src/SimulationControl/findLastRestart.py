@@ -81,7 +81,7 @@ def loadLastConservationHistory(baseName):
     f = FlatFileIO(restartFile, Read)
 
     # Create a conservation object.
-    db = DataBase1d()
+    db = DataBase1d(1.0)
     result = SpheralConservation(db, [])
 
     # Restore the state of the conserve object.

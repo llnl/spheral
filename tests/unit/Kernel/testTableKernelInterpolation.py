@@ -46,7 +46,7 @@ for W in (W1,):
     H = nodes.Hfield()
 
     # Build the DataBase and connectivity
-    db = DataBase1d()
+    db = DataBase1d(W.kernelExtent)
     db.appendNodeList(nodes)
     db.updateConnectivityMap(False, False, False)
     cm = db.connectivityMap()

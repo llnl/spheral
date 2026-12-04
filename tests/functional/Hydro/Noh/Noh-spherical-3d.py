@@ -78,7 +78,6 @@ commandLine(order = 5,
             Cl = None, 
             Cq = None,
             linearInExpansion = None,
-            Qlimiter = None,
             balsaraCorrection = None,
             epsilon2 = None,
             hmin = 0.0001, 
@@ -106,7 +105,6 @@ commandLine(order = 5,
             correctionOrder = LinearOrder,
             volumeType = RKSumVolume,
             domainIndependent = False,
-            rigorousBoundaries = False,
             dtverbose = False,
 
             densityUpdate = RigorousSumDensity, # VolumeScaledDensity,
@@ -200,7 +198,6 @@ eos = GammaLawGasMKS(gamma, mu)
 #-------------------------------------------------------------------------------
 WT = TableKernel(NBSplineKernel(order), 10)
 output("WT")
-kernelExtent = WT.kernelExtent
 
 #-------------------------------------------------------------------------------
 # Make the NodeList.
@@ -209,14 +206,12 @@ if solid:
     nodes1 = makeSolidNodeList("nodes1", eos,
                                hmin = hmin,
                                hmax = hmax,
-                               kernelExtent = kernelExtent,
                                hminratio = hminratio,
                                nPerh = nPerh)
 else:
     nodes1 = makeFluidNodeList("nodes1", eos,
                                hmin = hmin,
                                hmax = hmax,
-                               kernelExtent = kernelExtent,
                                hminratio = hminratio,
                                nPerh = nPerh)
 output("nodes1")
@@ -253,7 +248,7 @@ for nodeID in range(nodes1.numNodes):
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 output("db")
 output("db.appendNodeList(nodes1)")
 output("db.numNodeLists")
@@ -366,7 +361,6 @@ elif psph:
 else:
     hydro = SPH(dataBase = db,
                 W = WT,
-                filter = xfilter,
                 cfl = cfl,
                 compatibleEnergyEvolution = compatibleEnergy,
                 evolveTotalEnergy = evolveTotalEnergy,
@@ -406,15 +400,12 @@ if not (gsph or mfm or mfv):
         q.Cq = Cq
     if epsilon2:
         q.epsilon2 = epsilon2
-    if Qlimiter:
-        q.limiter = Qlimiter
     if balsaraCorrection:
         q.balsaraShearCorrection = balsaraCorrection
     output("q")
     output("q.Cl")
     output("q.Cq")
     output("q.epsilon2")
-    output("q.limiter")
     output("q.balsaraShearCorrection")
     try:
         output("q.linearInExpansion")
@@ -438,13 +429,13 @@ if not (gsph or mfm or mfv):
 bcs = []
 if x0 == 0.0:
     xPlane0 = Plane(Vector(0.0, 0.0, 0.0), Vector(1.0, 0.0, 0.0))
-    bcs.append(ReflectingBoundary(xPlane0))
+    bcs.append(ReflectingBoundary(db, xPlane0))
 if y0 == 0.0:
     yPlane0 = Plane(Vector(0.0, 0.0, 0.0), Vector(0.0, 1.0, 0.0))
-    bcs.append(ReflectingBoundary(yPlane0))
+    bcs.append(ReflectingBoundary(db, yPlane0))
 if z0 == 0.0:
     zPlane0 = Plane(Vector(0.0, 0.0, 0.0), Vector(0.0, 0.0, 1.0))
-    bcs.append(ReflectingBoundary(zPlane0))
+    bcs.append(ReflectingBoundary(db, zPlane0))
 
 for p in packages:
     for bc in bcs:
@@ -453,16 +444,13 @@ for p in packages:
 #-------------------------------------------------------------------------------
 # Construct a time integrator, and add the physics packages.
 #-------------------------------------------------------------------------------
-integrator = IntegratorConstructor(db)
-for p in packages:
-    integrator.appendPhysicsPackage(p)
+integrator = IntegratorConstructor(db, packages)
 integrator.lastDt = dt
 integrator.dtMin = dtMin
 integrator.dtMax = dtMax
 integrator.dtGrowth = dtGrowth
 integrator.domainDecompositionIndependent = domainIndependent
 integrator.verbose = dtverbose
-integrator.rigorousBoundaries = rigorousBoundaries
 output("integrator")
 output("integrator.havePhysicsPackage(hydro)")
 output("integrator.lastDt")
@@ -470,7 +458,6 @@ output("integrator.dtMin")
 output("integrator.dtMax")
 output("integrator.dtGrowth")
 output("integrator.domainDecompositionIndependent")
-output("integrator.rigorousBoundaries")
 output("integrator.verbose")
 
 #-------------------------------------------------------------------------------
@@ -482,8 +469,6 @@ if useVoronoiOutput:
 else:
     import SpheralPointmeshSiloDump
     vizMethod = SpheralPointmeshSiloDump.dumpPhysicsState
-    #import SpheralVisitDump
-    #vizMethod = SpheralVisitDump.dumpPhysicsState
 
 control = SpheralController(integrator, WT,
                             statsStep = statsStep,
@@ -502,7 +487,7 @@ control = SpheralController(integrator, WT,
 output("control")
 
 # Do some startup stuff (unless we're restarting).
-if restoreCycle is None:
+if False:# restoreCycle is None:
     control.smoothState(smoothIters)
     if densityUpdate in (VoronoiCellDensity, SumVoronoiCellDensity):
         print("Reinitializing node masses.")
@@ -555,7 +540,7 @@ if mpi.rank == 0:
 if graphics:
 
     # Plot the node positions.
-    from SpheralGnuPlotUtilities import *
+    from SpheralMatplotlib import *
 
     # Plot the final state.
     rhoPlot, vrPlot, epsPlot, PPlot, HPlot = plotRadialState(db)
@@ -576,8 +561,8 @@ if graphics:
             tunit = Vector(-(positions[i].y), positions[i].x).unitVector()
             hrfield[i] = (Hfield[i]*runit).magnitude()
             htfield[i] = (Hfield[i]*tunit).magnitude()
-    hrPlot = plotFieldList(hr, xFunction="%s.magnitude()", plotStyle="points", winTitle="h_r")
-    htPlot = plotFieldList(ht, xFunction="%s.magnitude()", plotStyle="points", winTitle="h_t")
+    hrPlot = plotFieldList(hr, xFunction="%s.magnitude()", plotStyle="ro", winTitle="$h_r$")
+    htPlot = plotFieldList(ht, xFunction="%s.magnitude()", plotStyle="ro", winTitle="$h_t$")
 
     # Overplot the analytic solution.
     plotAnswer(answer, control.time(),
@@ -589,11 +574,8 @@ if graphics:
 
     if mpi.rank == 0:
         r, hrans, htans = answer.hrtsolution(control.time())
-        htData = Gnuplot.Data(r, htans,
-                              title = "Solution",
-                              with_ = "lines",
-                              inline = "true")
-        htPlot.replot(htData)
+        htPlot.plot(r, htans, "b-", label="Solution")
+        htPlot.axes.legend()
     plots = [(rhoPlot, "Noh-spherical-rho.png"),
              (vrPlot, "Noh-spherical-vel.png"),
              (epsPlot, "Noh-spherical-eps.png"),
@@ -603,7 +585,7 @@ if graphics:
 
     # Make hardcopies of the plots.
     for p, filename in plots:
-        p.hardcopy(os.path.join(dataDir, filename), terminal="png")
+        p.figure.savefig(os.path.join(dataDir, filename))
 
     # Report the error norms.
     rmin, rmax = 0.05, 0.35

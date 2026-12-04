@@ -202,7 +202,7 @@ for nodes, dx in ((nodes1, dx1),
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(kernelExtent)
 for nodes in nodeSet:
     db.appendNodeList(nodes)
 output("db")

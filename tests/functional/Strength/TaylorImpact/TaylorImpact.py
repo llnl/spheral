@@ -435,28 +435,28 @@ if not reflect:
     nodes2.velocity(VectorField("tmp", nodes2, -v0))
 
 #-------------------------------------------------------------------------------
+# Construct a DataBase to hold our node list
+#-------------------------------------------------------------------------------
+db = DataBase(WT.kernelExtent)
+for n in nodeSet:
+    db.appendNodeList(n)
+output('db')
+output('db.numNodeLists')
+output('db.numFluidNodeLists')
+
+#-------------------------------------------------------------------------------
 # Create boundary conditions.
 #-------------------------------------------------------------------------------
 bcs = []
 if reflect:
     if geometry == "3d":
         zplane = Plane(Vector(0.0, 0.0, 0.0), Vector(0.0, 0.0, 1.0))
-        bc = ReflectingBoundary(zplane)
+        bc = ReflectingBoundary(db, zplane)
         bcs = [bc]
     else:
         xplane = Plane(Vector(0.0, 0.0), Vector(1.0, 0.0))
-        bc = ReflectingBoundary(xplane)
+        bc = ReflectingBoundary(db, xplane)
         bcs = [bc]
-
-#-------------------------------------------------------------------------------
-# Construct a DataBase to hold our node list
-#-------------------------------------------------------------------------------
-db = DataBase()
-for n in nodeSet:
-    db.appendNodeList(n)
-output('db')
-output('db.numNodeLists')
-output('db.numFluidNodeLists')
 
 #-------------------------------------------------------------------------------
 # Construct the hydro physics object.

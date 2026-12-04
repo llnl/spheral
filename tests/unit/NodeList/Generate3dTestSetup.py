@@ -60,7 +60,7 @@ class Generate3dTestSetup:
         self.eos = GammaLawGasMKS3d(5.0/3.0, 1.0)
 
         # Construct the NodeLists to be distributed
-        self.dataBase = DataBase3d()
+        self.dataBase = DataBase3d(kernelExtent)
         self.dataBase.updateConnectivityMap()
         if asph:
             self.nodes1 = AsphNodeList3d(self.eos)

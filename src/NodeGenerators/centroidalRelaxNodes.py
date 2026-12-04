@@ -108,7 +108,7 @@ def centroidalRelaxNodes(nodeListsAndBounds,
         nodeLists = nodeListsAndBounds
 
     # Build a local DataBase.
-    db = sph.DataBase()
+    db = sph.DataBase(W.kernelExtent)
     for nodes in nodeLists:
         db.appendNodeList(nodes)
 

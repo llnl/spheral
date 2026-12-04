@@ -396,7 +396,7 @@ posFieldAir = [posi + f * Vector(0.0,np.random.rand()-0.5,np.random.rand()-0.5) 
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node lists.
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(kernelExtent)
 for n in nodeListSet:
     print((n.name))
     db.appendNodeList(n)
@@ -852,7 +852,7 @@ control = SpheralController(integrator, WT,
                             vizTime = vizTime,
                             periodicWork = [(extrapolationBoundary.periodicWorkFunction,1)])
 
-control.redistribute = PeanoHilbertOrderRedistributeNodes(db.maxKernelExtent,workBalance=False)
+control.redistribute = PeanoHilbertOrderRedistributeNodes(workBalance=False)
 
 if False: #fsisph:
     control.appendPeriodicTimeWork(interfaceWriter.write, outputTime)

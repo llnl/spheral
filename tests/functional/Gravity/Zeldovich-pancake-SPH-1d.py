@@ -202,7 +202,7 @@ for nodeID in range(nodes.numNodes):
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase1d()
+db = DataBase1d(kernelExtent)
 output("db")
 output("db.appendNodeList(nodes)")
 output("db.numNodeLists")

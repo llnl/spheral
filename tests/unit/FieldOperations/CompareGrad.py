@@ -146,7 +146,7 @@ sphNodes.neighbor = sphNeighbor
 
 sphNodes.massDensity[:] = [rho1]*sphNodes.numNodes
 
-sphDb = DataBase1d()
+sphDb = DataBase1d(kernelExtent)
 sphDb.appendNodeList(sphNodes)
 
 sphDb.updateFluidMassDensity()
@@ -201,7 +201,7 @@ mashNodes.neighbor = mashNeighbor
 
 mashNodes.massDensity[:] = [rho1]*mashNodes.numNodes
 
-mashDb = DataBase1d()
+mashDb = DataBase1d(kernelExtent)
 mashDb.appendNodeList(mashNodes)
 
 xbc0.setGhostNodes(mashDb)

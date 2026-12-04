@@ -155,7 +155,7 @@ if restoreCycle is None:
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 output("db")
 for nodes in nodeSet:
     db.appendNodeList(nodes)
@@ -290,7 +290,7 @@ control = SpheralController(integrator,
                             periodicWork=periodicWork)
 output("control")
 
-#control.redistribute = PeanoHilbertOrderRedistributeNodes(db.maxKernelExtent,workBalance=False)
+#control.redistribute = PeanoHilbertOrderRedistributeNodes(workBalance=False)
 #-------------------------------------------------------------------------------
 # Advance to the end time.
 #-------------------------------------------------------------------------------
@@ -299,4 +299,3 @@ if not steps is None:
     control.step(steps)
 else:
     control.advance(goalTime, maxSteps)
-

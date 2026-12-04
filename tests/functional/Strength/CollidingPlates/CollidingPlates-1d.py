@@ -223,7 +223,7 @@ for i in range(nodes.numInternalNodes):
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 for n in nodeSet:
     db.appendNodeList(n)
 del n
@@ -280,7 +280,7 @@ output("hydro.Q.balsaraShearCorrection")
 #-------------------------------------------------------------------------------
 if reflect:
     plane0 = Plane(Vector(0.0), Vector(1.0))
-    xbc0 = ReflectingBoundary(plane0)
+    xbc0 = ReflectingBoundary(db, plane0)
     hydro.appendBoundary(xbc0)
 
 #-------------------------------------------------------------------------------

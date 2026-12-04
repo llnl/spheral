@@ -168,7 +168,7 @@ output("nodes.nodesPerSmoothingScale")
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
 #-------------------------------------------------------------------------------
-dataBase = DataBase()
+dataBase = DataBase(kernelExtent)
 dataBase.appendNodeList(nodes)
 output("dataBase")
 output("dataBase.numNodeLists")
@@ -247,6 +247,7 @@ iterateIdealH(dataBase,
               [],
               100, # max h iterations
               1.e-4) # h tolerance
+dataBase.updateNeighbors()
 dataBase.updateConnectivityMap(True, False) # need ghost and overlap connectivity
 
 #-------------------------------------------------------------------------------

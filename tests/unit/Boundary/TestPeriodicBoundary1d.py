@@ -78,7 +78,7 @@ nodes.neighbor = neighbor
 xbc0 = PeriodicBoundary1d(xPlane0, xPlane1)
 
 # Construct a DataBase to hold our node list
-db = DataBase1d()
+db = DataBase1d(kernelExtent)
 db.appendNodeList(nodes)
 
 # Construct a standard Monaghan-Gingold artificial viscosity.

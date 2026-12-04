@@ -97,7 +97,7 @@ nodes2.registerNeighbor(neighbor2)
 nodes3.registerNeighbor(neighbor3)
 
 # Put the NodeLists into a DataBase.
-dataBase = DataBase2d()
+dataBase = DataBase2d(kernelExtent)
 dataBase.appendNodeList(nodes1)
 dataBase.appendNodeList(nodes2)
 dataBase.appendNodeList(nodes3)

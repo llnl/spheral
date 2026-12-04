@@ -179,7 +179,7 @@ if restoreCycle is None:
 #-------------------------------------------------------------------------------
 # Construct a DataBase.
 #-------------------------------------------------------------------------------
-db = DataBase2d()
+db = DataBase2d(kernelExtent)
 for nodes in nodeSet:
     db.appendNodeList(nodes)
 output("db")

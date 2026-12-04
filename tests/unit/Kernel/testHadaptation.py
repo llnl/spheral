@@ -80,7 +80,7 @@ Htarget = HtargetInv.Inverse()
 #-------------------------------------------------------------------------------
 nodes.neighbor().updateNodes()
 
-db = DataBase()
+db = DataBase(WT.kernelExtent)
 db.appendNodeList(nodes)
 db.updateConnectivityMap()
 cm = db.connectivityMap()
