@@ -769,8 +769,10 @@ computeConnectivityImpl(const NeighborType& neighbor) {
                                                                       masterList,
                                                                       coarseNeighbors,
                                                                       ghostConnectivity);
-          if ((not ok) and masterList.size() < numMaster) masterList.resize(size_t(1.1*numMaster));
-          if ((not ok) and coarseNeighbors.size() < numCoarse) coarseNeighbors.resize(size_t(1.1*numCoarse));
+          if (not ok) {
+            if (masterList.size() < numMaster) masterList.resize(size_t(1.1*numMaster));
+            if (coarseNeighbors.size() < numCoarse) coarseNeighbors.resize(size_t(1.1*numCoarse));
+          }
         }
         CHECK(ok);
 
