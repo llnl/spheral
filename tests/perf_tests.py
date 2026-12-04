@@ -239,11 +239,14 @@ class NOH3D(NOH2D):
 #---------------------------------------------------------------------------
 class EvalDerivs(TestParams):
     def __init__(self, ncores, nnodes):
-        # Overwrite certain ats options for GPU tests
+        # GPU test. Uses only 1 device.
         gpu_dict = dict(raja_test=True, np=1, nt=1, ngpu=1, nn=1)
+        # Threaded test using RAJA SPH. Uses half of a node
         raja_cpu_dict = dict(raja_test=True, np=int(ncores/8), nt=2, nn=1)
+        # Non-threaded test using RAJA SPH. Uses a full node
+        raja_cpu2_dict = dict(raja_test=True, np=int(ncores), nt=1, nn=1)
+        # Threaded non-RAJA test. Uses half of a node
         cpu_dict = dict(raja_test=False, np=int(ncores/8), nt=2, nn=1)
-        raja_cpu2_dict = dict(raja_test=True, np=int(ncores/4), nt=2, nn=1)
         super().__init__("EVALDERIV",
                          "unit/SPH/evalDerivsRun.py",
                          {"SOLIDSPH60": PerfTest(test_inps="--nx 60 --solid True", ats_inps=cpu_dict),
