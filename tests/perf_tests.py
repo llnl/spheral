@@ -244,7 +244,7 @@ class EvalDerivs(TestParams):
         # Threaded test using RAJA SPH. Uses half of a node
         raja_cpu_dict = dict(raja_test=True, np=int(ncores/8), nt=2, nn=1)
         # Non-threaded test using RAJA SPH. Uses a full node
-        raja_cpu2_dict = dict(raja_test=True, np=int(ncores), nt=1, nn=1)
+        raja_cpu2_dict = dict(raja_test=True, np=int(ncores/2), nt=1, nn=1)
         # Threaded non-RAJA test. Uses half of a node
         cpu_dict = dict(raja_test=False, np=int(ncores/8), nt=2, nn=1)
         super().__init__("EVALDERIV",
