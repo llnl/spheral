@@ -16,6 +16,7 @@
 #include "Utilities/SpheralMessage.hh"
 #include "Utilities/FastMath.hh"
 #include "Utilities/DBC.hh"
+#include "Utilities/Timer.hh"
 #include "Distributed/allReduce.hh"
 #include "Boundary/mapPositionThroughPlanes.hh"
 #include "Geometry/Dimension.hh"
@@ -94,6 +95,7 @@ template<typename Dimension>
 void 
 TreeNeighbor<Dimension>::
 updateNodes() {
+  TIME_SCOPE("TreeNeighbor_updateNodes");
 
   // Clear our internal data.
   mTree.clear();
@@ -107,27 +109,39 @@ updateNodes() {
   CHECK(H.size() == numNodeLists);
 
   // Walk all the points and assign them to Cells
-  for (auto k = 0u; k < numNodeLists; ++k) {
-    const auto n = positions[k]->numElements();
-    for (auto i = 0u; i < n; ++i) {
-      this->addNodeToTree(positions(k,i), H(k,i), k, i, mTree);
+  {
+    TIME_SCOPE("TreeNeighbor_buildTree");
+    for (auto k = 0u; k < numNodeLists; ++k) {
+      const auto n = positions[k]->numElements();
+      for (auto i = 0u; i < n; ++i) {
+        this->addNodeToTree(positions(k,i), H(k,i), k, i, mTree);
+      }
     }
   }
 
   // Sort each Cells info
-  for (auto klevel = 0u; klevel < mTree.size(); ++klevel) {
-    for (auto& [key, cellt]: mTree[klevel]) {
-      std::sort(cellt.daughters.begin(), cellt.daughters.end());
-      std::sort(cellt.members.begin(), cellt.members.end());
+  {
+    TIME_SCOPE("TreeNeighbor_sortCells");
+    for (auto klevel = 0u; klevel < mTree.size(); ++klevel) {
+      for (auto& [key, cellt]: mTree[klevel]) {
+        std::sort(cellt.daughters.begin(), cellt.daughters.end());
+        std::sort(cellt.members.begin(), cellt.members.end());
+      }
     }
   }
 
   // Force the node extents to be calculated.
-  resizeNodeExtents();
-  this->setNodeExtents(mDataBase.view());
+  {
+    TIME_SCOPE("TreeNeighbor_nodeExtents");
+    resizeNodeExtents();
+    this->setNodeExtents(mDataBase.view());
+  }
 
   // Construct the immutable, device-accessible representation of the tree.
-  this->flattenTreeAndUpdateView();
+  {
+    TIME_SCOPE("TreeNeighbor_flattenTree");
+    this->flattenTreeAndUpdateView();
+  }
 
   ENSURE(valid());
 }
@@ -548,10 +562,14 @@ template<typename Dimension>
 void
 TreeNeighbor<Dimension>::
 flattenTreeAndUpdateView() {
+  TIME_SCOPE("TreeNeighbor_flattenTreeAndUpdateView");
 
   // Release the old aliases before any operation which can invalidate the
   // vector storage they reference.
-  releaseFlatTreeViews();
+  {
+    TIME_SCOPE("TreeNeighbor_flatten_releaseViews");
+    releaseFlatTreeViews();
+  }
 
   // Clear the old data
   mFlatTree.clear();
@@ -561,104 +579,117 @@ flattenTreeAndUpdateView() {
   mFirstGhostNodes.clear();
 
   size_t numCells = 0u, numDaughters = 0u, numMembers = 0u;
-  for (const auto& level: mTree) {
-    numCells += level.size();
-    for (const auto& [key, cell]: level) {
-      numDaughters += cell.daughters.size();
-      numMembers += cell.members.size();
+  {
+    TIME_SCOPE("TreeNeighbor_flatten_count");
+    for (const auto& level: mTree) {
+      numCells += level.size();
+      for (const auto& [key, cell]: level) {
+        numDaughters += cell.daughters.size();
+        numMembers += cell.members.size();
+      }
     }
-  }
-  mFlatTree.reserve(numCells);
-  mFlatTreeDaughters.reserve(numDaughters);
-  mFlatTreeMembers.reserve(numMembers);
-  mFlatTreeLevelOffsets.reserve(mTree.size() + 1u);
-  mFirstGhostNodes.reserve(mDataBase.numNodeLists());
-  for (const auto* nodeListPtr: mDataBase.nodeListPtrs()) {
-    mFirstGhostNodes.push_back(nodeListPtr->firstGhostNode());
   }
 
   // Flatten each level into a contiguous, key-sorted range.  Reserve space in
   // the daughter array here; the absolute daughter indices are filled once all
   // level ranges have been constructed.
-  for (const auto& level: mTree) {
-    const auto levelBegin = mFlatTree.size();
-    mFlatTreeLevelOffsets.push_back(levelBegin);
-
-    for (const auto& [key, cell]: level) {
-      mFlatTree.emplace_back(FlatCell(key,
-                                      mFlatTreeDaughters.size(),
-                                      cell.daughters.size(),
-                                      mFlatTreeMembers.size(),
-                                      cell.members.size()));
-      mFlatTreeDaughters.resize(mFlatTreeDaughters.size() + cell.daughters.size());
-      std::ranges::copy(cell.members, std::back_inserter(mFlatTreeMembers));
+  {
+    TIME_SCOPE("TreeNeighbor_flatten_pack");
+    mFlatTree.reserve(numCells);
+    mFlatTreeDaughters.reserve(numDaughters);
+    mFlatTreeMembers.reserve(numMembers);
+    mFlatTreeLevelOffsets.reserve(mTree.size() + 1u);
+    mFirstGhostNodes.reserve(mDataBase.numNodeLists());
+    for (const auto* nodeListPtr: mDataBase.nodeListPtrs()) {
+      mFirstGhostNodes.push_back(nodeListPtr->firstGhostNode());
     }
 
-    std::sort(mFlatTree.begin() + levelBegin, mFlatTree.end());
+    for (const auto& level: mTree) {
+      const auto levelBegin = mFlatTree.size();
+      mFlatTreeLevelOffsets.push_back(levelBegin);
+
+      for (const auto& [key, cell]: level) {
+        mFlatTree.emplace_back(FlatCell(key,
+                                        mFlatTreeDaughters.size(),
+                                        cell.daughters.size(),
+                                        mFlatTreeMembers.size(),
+                                        cell.members.size()));
+        mFlatTreeDaughters.resize(mFlatTreeDaughters.size() + cell.daughters.size());
+        std::ranges::copy(cell.members, std::back_inserter(mFlatTreeMembers));
+      }
+
+      std::sort(mFlatTree.begin() + levelBegin, mFlatTree.end());
+    }
+    mFlatTreeLevelOffsets.push_back(mFlatTree.size());
+    CHECK(mFlatTreeLevelOffsets.size() == mTree.size() + 1u);
   }
-  mFlatTreeLevelOffsets.push_back(mFlatTree.size());
-  CHECK(mFlatTreeLevelOffsets.size() == mTree.size() + 1u);
 
   // Convert each daughter's key to its absolute index in mFlatTree.  Daughter
   // cells are on the next level, whose range is sorted by key above.
-  if (mTree.size() > 0u) {
-    for (size_t levelID = 0u; levelID < mTree.size() - 1u; ++levelID) {
-      const auto daughterBegin = mFlatTree.begin() + mFlatTreeLevelOffsets[levelID + 1u];
-      const auto daughterEnd = mFlatTree.begin() + mFlatTreeLevelOffsets[levelID + 2u];
+  {
+    TIME_SCOPE("TreeNeighbor_flatten_linkDaughters");
+    if (mTree.size() > 0u) {
+      for (size_t levelID = 0u; levelID < mTree.size() - 1u; ++levelID) {
+        const auto daughterBegin = mFlatTree.begin() + mFlatTreeLevelOffsets[levelID + 1u];
+        const auto daughterEnd = mFlatTree.begin() + mFlatTreeLevelOffsets[levelID + 2u];
 
-      for (auto i = mFlatTreeLevelOffsets[levelID];
-                i < mFlatTreeLevelOffsets[levelID + 1u];
-                ++i) {
-        const auto& flatCell = mFlatTree[i];
-        const auto& cell = mTree[levelID].at(flatCell.key);
-        CHECK(cell.daughters.size() == flatCell.numDaughters);
+        for (auto i = mFlatTreeLevelOffsets[levelID];
+                  i < mFlatTreeLevelOffsets[levelID + 1u];
+                  ++i) {
+          const auto& flatCell = mFlatTree[i];
+          const auto& cell = mTree[levelID].at(flatCell.key);
+          CHECK(cell.daughters.size() == flatCell.numDaughters);
 
-        for (size_t daughterID = 0u; daughterID < flatCell.numDaughters; ++daughterID) {
-          const auto daughterKey = cell.daughters[daughterID];
-          const auto daughterItr = std::lower_bound(daughterBegin,
-                                                    daughterEnd,
-                                                    daughterKey,
-                                                    [](const FlatCell& lhs, const CellKey rhs) {
-                                                      return lhs.key < rhs;
-                                                    });
-          CHECK(daughterItr != daughterEnd and daughterItr->key == daughterKey);
-          mFlatTreeDaughters[flatCell.daughterOffset + daughterID] =
-            static_cast<size_t>(std::distance(mFlatTree.begin(), daughterItr));
+          for (size_t daughterID = 0u; daughterID < flatCell.numDaughters; ++daughterID) {
+            const auto daughterKey = cell.daughters[daughterID];
+            const auto daughterItr = std::lower_bound(daughterBegin,
+                                                      daughterEnd,
+                                                      daughterKey,
+                                                      [](const FlatCell& lhs, const CellKey rhs) {
+                                                        return lhs.key < rhs;
+                                                      });
+            CHECK(daughterItr != daughterEnd and daughterItr->key == daughterKey);
+            mFlatTreeDaughters[flatCell.daughterOffset + daughterID] =
+              static_cast<size_t>(std::distance(mFlatTree.begin(), daughterItr));
+          }
         }
       }
-    }
 
-    // The cells on the deepest level should have no daughters
-    BEGIN_CONTRACT_SCOPE;
-    for (auto i = mFlatTreeLevelOffsets[mTree.size() - 1u];
-              i < mFlatTreeLevelOffsets[mTree.size()];
-              ++i) {
-      CHECK(mFlatTree[i].numDaughters == 0u);
+      // The cells on the deepest level should have no daughters
+      BEGIN_CONTRACT_SCOPE;
+      for (auto i = mFlatTreeLevelOffsets[mTree.size() - 1u];
+                i < mFlatTreeLevelOffsets[mTree.size()];
+                ++i) {
+        CHECK(mFlatTree[i].numDaughters == 0u);
+      }
+      END_CONTRACT_SCOPE;
     }
-    END_CONTRACT_SCOPE;
   }
 
   // Update the TreeNeighborView data to reference the new FlatTree
+  {
+    TIME_SCOPE("TreeNeighbor_flatten_setupViews");
 #ifdef SPHERAL_UNIFIED_MEMORY
-  ViewType::mFlatTreeView = mFlatTree;
-  ViewType::mFlatTreeDaughtersIndicesView = mFlatTreeDaughters;
-  ViewType::mFlatTreeMembersView = mFlatTreeMembers;
-  ViewType::mFlatTreeLevelOffsetsView = mFlatTreeLevelOffsets;
-  ViewType::mFirstGhostNodeView = mFirstGhostNodes;
+    ViewType::mFlatTreeView = mFlatTree;
+    ViewType::mFlatTreeDaughtersIndicesView = mFlatTreeDaughters;
+    ViewType::mFlatTreeMembersView = mFlatTreeMembers;
+    ViewType::mFlatTreeLevelOffsetsView = mFlatTreeLevelOffsets;
+    ViewType::mFirstGhostNodeView = mFirstGhostNodes;
 #else
-  GPUUtils::initMAView(ViewType::mFlatTreeView, mFlatTree);
-  GPUUtils::initMAView(ViewType::mFlatTreeDaughtersIndicesView, mFlatTreeDaughters);
-  GPUUtils::initMAView(ViewType::mFlatTreeMembersView, mFlatTreeMembers);
-  GPUUtils::initMAView(ViewType::mFlatTreeLevelOffsetsView, mFlatTreeLevelOffsets);
-  GPUUtils::initMAView(ViewType::mFirstGhostNodeView, mFirstGhostNodes);
-  ViewType::mFlatTreeView.registerTouch(chai::CPU);
-  ViewType::mFlatTreeDaughtersIndicesView.registerTouch(chai::CPU);
-  ViewType::mFlatTreeMembersView.registerTouch(chai::CPU);
-  ViewType::mFlatTreeLevelOffsetsView.registerTouch(chai::CPU);
-  ViewType::mFirstGhostNodeView.registerTouch(chai::CPU);
+    GPUUtils::initMAView(ViewType::mFlatTreeView, mFlatTree);
+    GPUUtils::initMAView(ViewType::mFlatTreeDaughtersIndicesView, mFlatTreeDaughters);
+    GPUUtils::initMAView(ViewType::mFlatTreeMembersView, mFlatTreeMembers);
+    GPUUtils::initMAView(ViewType::mFlatTreeLevelOffsetsView, mFlatTreeLevelOffsets);
+    GPUUtils::initMAView(ViewType::mFirstGhostNodeView, mFirstGhostNodes);
+    ViewType::mFlatTreeView.registerTouch(chai::CPU);
+    ViewType::mFlatTreeDaughtersIndicesView.registerTouch(chai::CPU);
+    ViewType::mFlatTreeMembersView.registerTouch(chai::CPU);
+    ViewType::mFlatTreeLevelOffsetsView.registerTouch(chai::CPU);
+    ViewType::mFirstGhostNodeView.registerTouch(chai::CPU);
 #endif
 
-  mNodeExtentView = mNodeExtent.view();
+    mNodeExtentView = mNodeExtent.view();
+  }
 }
 
 }
