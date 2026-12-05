@@ -39,8 +39,8 @@ commandLine(seed = "lattice",
             rhomin = 1e-10,
 
             # kernel
-            kernelConstructor = NBSplineKernel,
-            nPerh = 1.00,
+            kernelConstructor = WendlandC2Kernel,
+            nPerh = 2.00,
             order = 3,
             HUpdate = IdealH,
             hmin = 1e-15,
@@ -73,7 +73,7 @@ commandLine(seed = "lattice",
             RiemannGradientType = SPHSameTimeGradient, # (RiemannGradient,SPHGradient,HydroAccelerationGradient,OnlyDvDxGradient,MixedMethodGradient)
             linearReconstruction = True,
             nodeMotionType = "eulerian",
-            nodeMotionCoefficient = 0.05,
+            nodeMotionCoefficient = 0.25,
 
             # Artifical Viscosity
             boolReduceViscosity = False,
@@ -283,7 +283,7 @@ generator = GenerateNodeDistribution2d(nRadial,
                                         rho0,
                                         seed,
                                         rmin = rmin,
-                                        rmax = rmax,
+                                        rmax = 3*rmax,
                                         xmin = xmin,
                                         xmax = xmax,
                                         theta = theta,
@@ -569,6 +569,7 @@ print("Energy conservation: ", ((control.conserve.EHistory[-1] -
 #-------------------------------------------------------------------------------
 # Generate some error metrics comparing to the analytic solution.
 #-------------------------------------------------------------------------------
+
 # Report the error norms.
 rmin, rmax = 0.0, 0.95
 r = mpi.allreduce([x.magnitude() for x in nodes1.positions().internalValues()], mpi.SUM)
@@ -577,6 +578,7 @@ yprof = mpi.allreduce([x.y for x in nodes1.positions().internalValues()], mpi.SU
 rho = mpi.allreduce(list(nodes1.massDensity().internalValues()), mpi.SUM)
 mass = mpi.allreduce(list(nodes1.mass().internalValues()), mpi.SUM)
 vol = [mass[i]/rho[i] for i in range(len(mass))]
+
 v = mpi.allreduce([x.magnitude() for x in nodes1.velocity().internalValues()], mpi.SUM)
 eps = mpi.allreduce(list(nodes1.specificThermalEnergy().internalValues()), mpi.SUM)
 Pf = ScalarField("pressure", nodes1)
@@ -607,7 +609,7 @@ Aans = None
 if mpi.rank == 0:
     from SpheralTestUtilities import multiSort
     import Pnorm
-    multiSort(r, rho, v, eps, P, A, hr, ht)
+    multiSort(r, xprof, yprof, rho, mass, vol, v, eps, P, A, hr, ht)
     rans, vans, epsans, rhoans, Pans, Aans, hans = answer.solution(control.time(), r)
     print("\tQuantity \t\tL1 \t\t\tL2 \t\t\tLinf")
 
@@ -701,3 +703,4 @@ if graphics:
     for p, filename in plots:
         p.figure.savefig(os.path.join(dataDir, filename))
 
+mpi.barrier()
