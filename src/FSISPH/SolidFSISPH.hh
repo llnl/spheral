@@ -125,25 +125,29 @@ public:
                            const DataBase<Dimension>& dataBase,
                            const State<Dimension>& state,
                                  StateDerivatives<Dimension>& derivatives) const override;
+
   void firstDerivativesLoop(const Scalar time,
                             const Scalar dt,
                             const DataBase<Dimension>& dataBase,
                             const State<Dimension>& state,
                                   StateDerivatives<Dimension>& derivatives) const;
+
   template<typename QType>
   void secondDerivativesLoop(const Scalar time,
                              const Scalar dt,
                              const DataBase<Dimension>& dataBase,
                              const State<Dimension>& state,
                                    StateDerivatives<Dimension>& derivatives,
-                             chai::managed_ptr<QType> Q) const;
+                                   QType Q) const;
+
   template<typename QType>
   void secondDerivativesLoopLegacy(const Scalar time,
                                    const Scalar dt,
                                    const DataBase<Dimension>& dataBase,
                                    const State<Dimension>& state,
-                                   StateDerivatives<Dimension>& derivatives,
-                                   chai::managed_ptr<QType> Q) const;
+                                         StateDerivatives<Dimension>& derivatives,
+                                         QType Q) const;
+
 
   virtual 
   void finalizeDerivatives(const Scalar time, 
@@ -205,8 +209,8 @@ public:
   bool applySelectSumDensity() const;
   void applySelectSumDensity(bool x);
 
-  bool planeStrain() const { SpheralDeprecationWarning("FSISPH WARNING: planeStrain is deprecated"); return false; }
-  void planeStrain(bool val) { SpheralDeprecationWarning("FSISPH WARNING: planeStrain is deprecated"); }
+  bool planeStrain() const  { SpheralDeprecationWarning << "FSISPH WARNING: planeStrain is deprecated"; return false; }
+  void planeStrain(bool val){ SpheralDeprecationWarning << "FSISPH WARNING: planeStrain is deprecated"; }
   
   bool decoupleDamagedMaterial() const;
   void decoupleDamagedMaterial(bool val);

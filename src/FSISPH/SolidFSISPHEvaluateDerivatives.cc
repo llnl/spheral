@@ -1,4 +1,3 @@
-#include <variant>
 
 namespace Spheral {
 
@@ -22,24 +21,18 @@ evaluateDerivatives(const typename Dimension::Scalar time,
   auto& Qhandle = this->artificialViscosity();
 
   if (this->legacyMode()){
-    if (Qhandle.QPiTypeIndex() == std::type_index(typeid(Scalar))) {
-      chai::managed_ptr<ArtificialViscosityView<Dimension, Scalar>> Q = Qhandle.getScalarView();
-      this->secondDerivativesLoopLegacy(time,dt,dataBase,state,derivatives,Q);
-    } else {
-      CHECK(Qhandle.QPiTypeIndex() == std::type_index(typeid(Tensor)));
-      chai::managed_ptr<ArtificialViscosityView<Dimension, Tensor>> Q = Qhandle.getTensorView();
-      this->secondDerivativesLoopLegacy(time,dt,dataBase,state,derivatives,Q);
-    }
+    visitArtificialViscosity(this->artificialViscosity().variantView(),
+                           [&](const auto& Qview) {
+                             this->secondDerivativesLoopLegacy(time, dt, dataBase, state,
+                                                               derivatives, Qview);
+                           });
 
   }else{
-    if (Qhandle.QPiTypeIndex() == std::type_index(typeid(Scalar))) {
-      chai::managed_ptr<ArtificialViscosityView<Dimension, Scalar>> Q = Qhandle.getScalarView();
-      this->secondDerivativesLoop(time,dt,dataBase,state,derivatives,Q);
-    } else {
-      CHECK(Qhandle.QPiTypeIndex() == std::type_index(typeid(Tensor)));
-      chai::managed_ptr<ArtificialViscosityView<Dimension, Tensor>> Q = Qhandle.getTensorView();
-      this->secondDerivativesLoop(time,dt,dataBase,state,derivatives,Q);
-    }
+    visitArtificialViscosity(this->artificialViscosity().variantView(),
+                           [&](const auto& Qview) {
+                             this->secondDerivativesLoop(time, dt, dataBase, state,
+                                                         derivatives, Qview);
+                           });
 
   }
 }
@@ -56,7 +49,7 @@ secondDerivativesLoop(const typename Dimension::Scalar time,
                       const DataBase<Dimension>& dataBase,
                       const State<Dimension>& state,
                       StateDerivatives<Dimension>& derivs,
-                      chai::managed_ptr<QType> Q) const { 
+                      QType Q) const { 
 
   using QPiType = typename QType::ReturnType;
 
@@ -137,7 +130,7 @@ secondDerivativesLoop(const typename Dimension::Scalar time,
   auto DvDxQ = state.fields(HydroFieldNames::ArtificialViscosityVelocityGradient, Tensor::zero(), true);
   auto DvDxQView = DvDxQ.view();
   auto fClQView = fClQ.view();
-  auto fCqQView = fCqQ.view();
+  auto fCqQView = fCqQ.view();;
 
   CHECK(interfaceFlags.size() == numNodeLists);
   CHECK(interfaceAreaVectors.size() == numNodeLists);
@@ -220,8 +213,6 @@ secondDerivativesLoop(const typename Dimension::Scalar time,
   CHECK(DSDt.size() == numNodeLists);
   CHECK(not compatibleEnergy or pairAccelerations.size() == numPairs);
   CHECK(not compatibleEnergy or pairDepsDt.size() == numPairs);
-
-  //this->computeMCorrection(time,dt,dataBase,state,derivs);
 
 // Now we calculate  the hydro deriviatives
 // Walk all the interacting pairs.
@@ -623,7 +614,7 @@ secondDerivativesLoop(const typename Dimension::Scalar time,
         const auto cij = 0.5*(ci+cj); 
 
         // raw AV
-        Q->QPiij(QPiij, QPiji, Qi, Qj,
+        Q.QPiij(QPiij, QPiji, Qi, Qj,
                  nodeListi, i, nodeListj, j,
                  ri, Hij, etaij, vi, rhoij, cij,  
                  rj, Hij, etaij, vj, rhoij, cij,
@@ -989,7 +980,7 @@ secondDerivativesLoopLegacy(const typename Dimension::Scalar time,
                       const DataBase<Dimension>& dataBase,
                       const State<Dimension>& state,
                       StateDerivatives<Dimension>& derivs,
-                      chai::managed_ptr<QType> Q) const { 
+                      QType Q) const {
 
   using QPiType = typename QType::ReturnType;
 
@@ -1417,11 +1408,11 @@ secondDerivativesLoopLegacy(const typename Dimension::Scalar time,
         const auto cij = 0.5*(ci+cj); 
 
         // raw AV
-        Q->QPiij(QPiij, QPiji, Qi, Qj,
-                 nodeListi, i, nodeListj, j,
-                 ri, Hij, etaij, vi, rhoij, cij,  
-                 rj, Hij, etaij, vj, rhoij, cij,
-                 fClQView, fCqQView, DvDxQView);
+        Q.QPiij(QPiij, QPiji, Qi, Qj,
+                nodeListi, i, nodeListj, j,
+                ri, Hij, etaij, vi, rhoij, cij,  
+                rj, Hij, etaij, vj, rhoij, cij,
+                fClQView, fCqQView, DvDxQView);
 
         // slide correction
         if (slides.isSlideSurface(nodeListi,nodeListj)){
@@ -1655,7 +1646,7 @@ secondDerivativesLoopLegacy(const typename Dimension::Scalar time,
       const auto deformation = localDvDxi.Symmetric();
       const auto spin = localDvDxi.SkewSymmetric();
       const auto deviatoricDeformation = deformation - deformation.Trace()/3.0*SymTensor::one();
-      const auto spinCorrection = (Si*spin - spin*Si).Symmetric();
+      const auto spinCorrection = (spin*Si - Si*spin).Symmetric();
       DSDti += spinCorrection + 2.0*mui*deviatoricDeformation;
       
     } //loop-nodes
@@ -1785,7 +1776,7 @@ firstDerivativesLoop(const typename Dimension::Scalar /*time*/,
       // logic
       //---------------------------------------
       const auto sameMatij = (nodeListi == nodeListj and fragIDi == fragIDj);
-      const auto differentMatij = (nodeListi!=nodeListj);
+      const auto differentMatij = !sameMatij;
       const auto averageKernelij = ( (differentMatij and averageInterfaceKernels) or alwaysAverageKernels);
 
       // Kernels

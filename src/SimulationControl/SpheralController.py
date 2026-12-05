@@ -1,7 +1,7 @@
 #------------------------------------------------------------------------------
 # A simple class to control simulation runs for Spheral.
 #------------------------------------------------------------------------------
-import sys, os, gc, warnings, mpi
+import sys, os, gc, shutil, time, warnings, mpi
 
 from SpheralCompiledPackages import *
 from SpheralTimer import SpheralTimer
@@ -15,6 +15,20 @@ from findLastRestart import findLastRestart
 from spheralDimensions import spheralDimensions
 dims = spheralDimensions()
 
+#-------------------------------------------------------------------------------
+# Remove a file or directory, ignoring anything that's already gone.  This is
+# what the rolling restart background threads execute.
+#-------------------------------------------------------------------------------
+def _removeRestartPath(path):
+    try:
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            os.remove(path)
+    except OSError:
+        pass
+    return
+
 class SpheralController:
 
     #--------------------------------------------------------------------------
@@ -27,6 +41,10 @@ class SpheralController:
                  garbageCollectionStep = 100,
                  redistributeStep = None,
                  restartStep = None,
+                 rollingRestartStep = None,
+                 rollingRestartWallTime = None,
+                 rollingRestartMax = 3,
+                 rollingRestartCheckStep = 10,
                  restartBaseName = "restart",
                  restartObjects = [],
                  restartFileConstructor = SiloFileIO,
@@ -51,8 +69,8 @@ class SpheralController:
                  initialHExtraPackages = [],
                  numHIterationsBetweenCycles = 0,
                  reinitializeNeighborsStep = 10,
-                 volumeType = RKVolumeType.RKVoronoiVolume,
-                 facetedBoundaries = None,
+                 volumeType = None,
+                 facetedBoundaries = [],
                  forceVoronoi = False,
                  printAllTimers = False):
         self.restartBaseName = restartBaseName
@@ -65,13 +83,13 @@ class SpheralController:
         self._break = False
 
         # test of dem if so throw in a default kernel (all we need is the extent)
-        self.isDEM = self.packagesContainDEM(integrator.physicsPackages())
+        self.isDEM = self.packagesContainDEM(self.integrator.physicsPackages())
         if self.isDEM and kernel is None:
-            kernel = eval("TableKernel{0}d(WendlandC2Kernel{0}d(), 100)".format(integrator.dataBase.nDim))
+            kernel = eval("TableKernel{0}d(WendlandC2Kernel{0}d(), 100)".format(self.integrator.dataBase.nDim))
 
         # Extract the interpolation kernel for iterating H and such
         if kernel is None:
-            for package in integrator.physicsPackages():
+            for package in self.integrator.physicsPackages():
                 if hasattr(package, "kernel"):
                     kernel = package.kernel
                     break
@@ -98,14 +116,14 @@ class SpheralController:
         self.vizDerivs = vizDerivs
 
         # If this is in spherical or cylindrical coordinates, add axis boundary
-        self.insertAxisBoundary(integrator.physicsPackages())
+        self.insertAxisBoundary(self.integrator.physicsPackages())
         
         # Organize the physics packages as appropriate
         self.organizePhysicsPackages(self.kernel, volumeType, facetedBoundaries, forceVoronoi)
 
         # If this is a parallel run, automatically construct and insert
         # a DistributedBoundaryCondition into each physics package.
-        self.insertDistributedBoundary(integrator.physicsPackages())
+        self.insertDistributedBoundary(self.integrator.physicsPackages())
 
         # Should we look for the last restart set?
         if restartBaseName:
@@ -123,6 +141,10 @@ class SpheralController:
                                  garbageCollectionStep = garbageCollectionStep,
                                  redistributeStep = redistributeStep,
                                  restartStep = restartStep,
+                                 rollingRestartStep = rollingRestartStep,
+                                 rollingRestartWallTime = rollingRestartWallTime,
+                                 rollingRestartMax = rollingRestartMax,
+                                 rollingRestartCheckStep = rollingRestartCheckStep,
                                  restoreCycle = restoreCycle,
                                  initializeDerivatives = initializeDerivatives,
                                  vizDir = vizDir,
@@ -164,6 +186,10 @@ class SpheralController:
                             garbageCollectionStep = 100,
                             redistributeStep = None,
                             restartStep = None,
+                            rollingRestartStep = None,
+                            rollingRestartWallTime = None,
+                            rollingRestartMax = 3,
+                            rollingRestartCheckStep = 10,
                             restoreCycle = None,
                             initializeDerivatives = False,
                             vizDir = None,
@@ -177,8 +203,8 @@ class SpheralController:
                             iterateInitialH = True,
                             initialHExtraPackages = [],
                             reinitializeNeighborsStep = 10,
-                            volumeType = RKVolumeType.RKVoronoiVolume,
-                            facetedBoundaries = None):
+                            volumeType = None,
+                            facetedBoundaries = []):
 
         # Call the global C++ initialization method
         setGlobalFlags()
@@ -192,7 +218,12 @@ class SpheralController:
         # Prepare an empty set of periodic work.
         self._periodicWork = []
         self._periodicTimeWork = []
-        
+
+        # Prepare the rolling restart bookkeeping.
+        self.rollingRestartMax = rollingRestartMax
+        self.rollingRestartWallTime = rollingRestartWallTime
+        self._rollingRestartSetup()
+
         # Set the restart file base name.
         if restartBaseName:
             self.setRestartBaseName(restartBaseName)
@@ -221,14 +252,15 @@ class SpheralController:
         derivs = eval("StateDerivatives%s(db, packages)" % (self.dim))
 
         # Build the connectivity
-        requireConnectivity = max([pkg.requireConnectivity() for pkg in packages])
-        if requireConnectivity:
-            requireGhostConnectivity = max([pkg.requireGhostConnectivity() for pkg in packages])
-            requireOverlapConnectivity = max([pkg.requireOverlapConnectivity() for pkg in packages])
-            requireIntersectionConnectivity = max([pkg.requireIntersectionConnectivity() for pkg in packages])
+        connReqs = [pkg.requireConnectivity() for pkg in packages]
+        requireConn = max(r[0] for r in connReqs)
+        if requireConn:
+            requireGhost = max(r[1] for r in connReqs)
+            requireOverlap = max(r[2] for r in connReqs)
+            requireIntersect = max(r[3] for r in connReqs)
             db.reinitializeNeighbors()
-            db.updateConnectivityMap(requireGhostConnectivity, requireOverlapConnectivity, requireIntersectionConnectivity)
-            state.enrollConnectivityMap(db.connectivityMapPtr(requireGhostConnectivity, requireOverlapConnectivity, requireIntersectionConnectivity))
+            db.updateConnectivityMap(requireGhost, requireOverlap, requireIntersect)
+            state.enrollConnectivityMap(db.connectivityMapPtr(requireGhost, requireOverlap, requireIntersect))
 
         # Initialize dependent state
         for package in packages:
@@ -274,6 +306,9 @@ class SpheralController:
         self.appendPeriodicWork(self.garbageCollection, garbageCollectionStep)
         self.appendPeriodicWork(self.updateConservation, statsStep)
         self.appendPeriodicWork(self.updateRestart, restartStep)
+        self.appendPeriodicWork(self.updateRollingRestart, rollingRestartStep)
+        self.appendPeriodicWork(self.updateRollingRestartWallTime,
+                                rollingRestartCheckStep if rollingRestartWallTime else None)
         self.appendPeriodicWork(self.reinitializeNeighbors, reinitializeNeighborsStep)
         for x, freq in periodicWork:
             self.appendPeriodicWork(x, freq)
@@ -317,6 +352,10 @@ class SpheralController:
         # base name.
         if procs > 1:
             self.restartBaseName += '_rank%i_of_%idomains' % (rank, procs)
+
+        # Any rolling restart bookkeeping we're carrying refers to the old base
+        # name, so start over with the new one.
+        self._rollingRestartSetup()
 
         return
 
@@ -559,6 +598,203 @@ class SpheralController:
         return
 
     #--------------------------------------------------------------------------
+    # Periodically drop a rolling restart file: identical to a normal restart
+    # file, but only the most recent rollingRestartMax of them are retained.
+    #--------------------------------------------------------------------------
+    def updateRollingRestart(self, cycle, Time, dt):
+
+        # If we already wrote a restart file for this cycle there's nothing to do.
+        if (self.totalSteps in self._keepRestartCycles or
+            (self._rollingCycles and self._rollingCycles[-1] == self.totalSteps)):
+            return
+        while gc.collect():
+            pass
+        self.dropRestartFile(keep=False)
+        return
+
+    #--------------------------------------------------------------------------
+    # Drop a rolling restart file on a wall clock cadence.  The decision has to
+    # be made on a single rank and broadcast, or the ranks can disagree about
+    # whether this cycle writes a restart file.
+    #--------------------------------------------------------------------------
+    def updateRollingRestartWallTime(self, cycle, Time, dt):
+        if self.rollingRestartWallTime is None:
+            return
+        dropIt = None
+        if mpi.rank == 0:
+            dropIt = (time.monotonic() - self._lastRestartWallTime) >= self.rollingRestartWallTime
+        if mpi.procs > 1:
+            dropIt = mpi.bcast(dropIt, 0)
+        if dropIt:
+            self.updateRollingRestart(cycle, Time, dt)
+        return
+
+    #--------------------------------------------------------------------------
+    # (Re)initialize the rolling restart bookkeeping.
+    #--------------------------------------------------------------------------
+    def _rollingRestartSetup(self):
+        self._rollingCycles = []          # cycles holding a rolling restart, ascending
+        self._keepRestartCycles = set()   # cycles we must never delete
+        self._rollingSeeded = False
+        self._rollingTrashCount = 0
+        self._rollingExecutor = None
+        self._lastRestartWallTime = time.monotonic()
+        return
+
+    #--------------------------------------------------------------------------
+    # The hidden per-rank directory holding the rolling restart bookkeeping.
+    # It's hidden so that findLastRestart never sees anything in it, and it's
+    # small so that scanning it is cheap no matter how many restart files are
+    # sitting in the restart directory itself.
+    #--------------------------------------------------------------------------
+    def _rollingRestartDir(self):
+        dire, base = os.path.split(os.path.abspath(self.restartBaseName))
+        return os.path.join(dire, "." + base + "_rolling")
+
+    #--------------------------------------------------------------------------
+    # The files (and directories) making up the restart set for a cycle.  We
+    # probe the handful of possible names rather than scanning the directory.
+    #--------------------------------------------------------------------------
+    def _restartSetPaths(self, cycle):
+        fileName = self.restartBaseName + "_cycle%i" % cycle
+        return [x for x in (fileName,                # Sidre datastore dir, FlatFileIO
+                            fileName + ".silo",
+                            fileName + ".gz",
+                            fileName + ".root")      # Sidre index
+                if os.path.exists(x)]
+
+    #--------------------------------------------------------------------------
+    # Pick up the rolling restarts left behind by a previous run, and sweep any
+    # files it was in the middle of deleting.  Done once per run: rank 0 reads
+    # the markers and broadcasts, since every rank writes the same cycles.
+    #--------------------------------------------------------------------------
+    def _seedRollingRestarts(self):
+        if self._rollingSeeded:
+            return
+        self._rollingSeeded = True
+        rdir = self._rollingRestartDir()
+        ok = True
+        try:
+            os.makedirs(rdir, exist_ok=True)
+        except OSError as e:
+            warnings.warn("Unable to create rolling restart directory %s: %s" % (rdir, e))
+            ok = False
+
+        # Sweep this rank's leftover trash, and find a fresh trash counter.
+        if ok:
+            trash = []
+            with os.scandir(rdir) as entries:
+                for entry in entries:
+                    if entry.name.startswith("trash"):
+                        trash.append(entry.path)
+                        count = entry.name[5:].split("_")[0]
+                        if count.isdigit():
+                            self._rollingTrashCount = max(self._rollingTrashCount, int(count) + 1)
+            self._rollingDelete(trash)
+
+        # Rank 0 owns the cycle markers.  Note every rank has to reach the
+        # broadcast below, so we can't bail out early on a local failure.
+        cycles = None
+        if mpi.rank == 0 and ok:
+            cycles = []
+            with os.scandir(rdir) as entries:
+                for entry in entries:
+                    if entry.name.startswith("cycle") and entry.name[5:].isdigit():
+                        cycles.append(int(entry.name[5:]))
+            # Drop markers whose restart files are already gone (a run killed
+            # between deleting the files and deleting the marker).
+            stale = [c for c in cycles if not self._restartSetPaths(c)]
+            for c in stale:
+                _removeRestartPath(os.path.join(rdir, "cycle%i" % c))
+            cycles = sorted(set(cycles) - set(stale))
+        if mpi.procs > 1:
+            cycles = mpi.bcast(cycles, 0)
+        self._rollingCycles = cycles if cycles else []
+        return
+
+    #--------------------------------------------------------------------------
+    # Note that a rolling restart file was written for this cycle, and retire
+    # any rolling restarts beyond our retention limit.  Called only after the
+    # new file is closed, so we never dip below rollingRestartMax good sets.
+    #--------------------------------------------------------------------------
+    def _registerRollingRestart(self, cycle):
+        self._seedRollingRestarts()
+        if mpi.rank == 0:
+            marker = os.path.join(self._rollingRestartDir(), "cycle%i" % cycle)
+            try:
+                with open(marker, "w"):
+                    pass
+            except OSError as e:
+                warnings.warn("Unable to write rolling restart marker %s: %s" % (marker, e))
+        if not cycle in self._rollingCycles:
+            self._rollingCycles.append(cycle)
+            self._rollingCycles.sort()
+        while len(self._rollingCycles) > max(1, self.rollingRestartMax):
+            self._retireRestartSet(self._rollingCycles.pop(0))
+        return
+
+    #--------------------------------------------------------------------------
+    # Stop treating a cycle as a rolling restart, without deleting anything.
+    # Used when a cycle is (also) written as a permanent restart, which happens
+    # for instance when both cadences fire on the same cycle.
+    #--------------------------------------------------------------------------
+    def _forgetRollingRestart(self, cycle):
+        if cycle in self._rollingCycles:
+            self._rollingCycles.remove(cycle)
+        if mpi.rank == 0:
+            marker = os.path.join(self._rollingRestartDir(), "cycle%i" % cycle)
+            if os.path.exists(marker):
+                _removeRestartPath(marker)
+        return
+
+    #--------------------------------------------------------------------------
+    # Retire a rolling restart set.  We rename it out of the way first, which
+    # is a single cheap metadata operation and immediately hides it from
+    # findLastRestart, then delete it in the background.
+    #--------------------------------------------------------------------------
+    def _retireRestartSet(self, cycle):
+
+        # A cycle that also holds a permanent restart file is off limits: just
+        # drop our claim on it.
+        if cycle in self._keepRestartCycles:
+            self._forgetRollingRestart(cycle)
+            return
+        rdir = self._rollingRestartDir()
+        paths = self._restartSetPaths(cycle)
+        if mpi.rank == 0:
+            marker = os.path.join(rdir, "cycle%i" % cycle)
+            if os.path.exists(marker):
+                paths.append(marker)
+        doomed = []
+        for path in paths:
+            target = os.path.join(rdir, "trash%i_%s" % (self._rollingTrashCount,
+                                                        os.path.basename(path)))
+            self._rollingTrashCount += 1
+            try:
+                os.rename(path, target)
+                doomed.append(target)
+            except OSError:
+                doomed.append(path)   # couldn't move it, so delete it where it is
+        self._rollingDelete(doomed)
+        return
+
+    #--------------------------------------------------------------------------
+    # Queue paths for deletion on a background thread pool.  These are pure
+    # unlink/rmtree calls, which release the GIL, and the pool is joined at
+    # interpreter exit so nothing is left half deleted.
+    #--------------------------------------------------------------------------
+    def _rollingDelete(self, paths):
+        if not paths:
+            return
+        if self._rollingExecutor is None:
+            from concurrent.futures import ThreadPoolExecutor
+            self._rollingExecutor = ThreadPoolExecutor(max_workers = 4,
+                                                       thread_name_prefix = "SpheralRollingRestart")
+        for path in paths:
+            self._rollingExecutor.submit(_removeRestartPath, path)
+        return
+
+    #--------------------------------------------------------------------------
     # Periodically reinitialize neighbors.
     #--------------------------------------------------------------------------
     def reinitializeNeighbors(self, cycle, Time, dt):
@@ -598,7 +834,7 @@ class SpheralController:
     #--------------------------------------------------------------------------
     # Iterate over all the restartable objects and drop their state to a file.
     #--------------------------------------------------------------------------
-    def dropRestartFile(self):
+    def dropRestartFile(self, keep=True):
 
         if not self.restartBaseName:
             return
@@ -622,6 +858,15 @@ class SpheralController:
 
         file.close()
         del file
+
+        # Record what we just wrote for the rolling restart bookkeeping.
+        self._lastRestartWallTime = time.monotonic()
+        if keep:
+            self._keepRestartCycles.add(self.totalSteps)
+            if self._rollingSeeded:
+                self._forgetRollingRestart(self.totalSteps)
+        else:
+            self._registerRollingRestart(self.totalSteps)
         return
 
     #--------------------------------------------------------------------------
@@ -702,74 +947,117 @@ class SpheralController:
     # Properly arrange the physics packages, including adding any needed ones.
     #--------------------------------------------------------------------------
     def organizePhysicsPackages(self, W, volumeType, facetedBoundaries, forceVoronoi):
+        self._insertRK(W, volumeType)
+        self._insertVolume(W, volumeType, facetedBoundaries, forceVoronoi)
+
+        # InflowOutflowBoundary can cause issues for other packages if it is not last
+        packages = self.integrator.physicsPackages()
+        if any("InflowOutflowBoundary" in type(p).__name__ for p in packages):
+            packages.sort(key=lambda p: "InflowOutflowBoundary" in type(p).__name__)
+            self.integrator.resetPhysicsPackages(packages)
+
+    #--------------------------------------------------------------------------
+    # Insert RKCorrections if any package needs reproducing kernels.
+    #--------------------------------------------------------------------------
+    def _insertRK(self, W, volumeType):
         packages = self.integrator.physicsPackages()
         db = self.integrator.dataBase
         RKCorrections = eval("RKCorrections%s" % self.dim)
-        vector_of_Physics = eval("vector_of_Physics%s" % self.dim)
 
-        # Anyone require Voronoi cells?
-        # If so we need the VoronoiCells physics package first
-        voronoibcs = []
-        index = -1
-        for (ipack, package) in enumerate(packages):
-            if package.requireVoronoiCells():
-                pbcs = package.boundaryConditions
-                voronoibcs += [bc for bc in pbcs if not bc in voronoibcs]
-                if index == -1:
-                    index = ipack
-
-        if forceVoronoi and index == -1:
-            index = 0
-        if index >= 0:
-            VC = eval("VoronoiCells" + self.dim)
-            fb = eval("vector_of_FacetedVolume{}()".format(self.dim)) if facetedBoundaries is None else facetedBoundaries
-            self.VoronoiCells = VC(kernelExtent = db.maxKernelExtent,
-                                   facetedBoundaries = fb)
-            for bc in voronoibcs:
-                self.VoronoiCells.appendBoundary(bc)
-            packages.insert(index, self.VoronoiCells)
-            self.integrator.resetPhysicsPackages(packages)
-
-        # Are there any packages that require reproducing kernels?
-        # If so, insert the RKCorrections package prior to any RK packages
-        rkorders = set()
+        rkExplicitOrders = set()
+        rkImplicitOrders = set()
         rkbcs = []
         needHessian = False
-        rkUpdateInFinalize = False
         index = -1
         for (ipack, package) in enumerate(packages):
-            ords = package.requireReproducingKernels()
-            rkorders = rkorders.union(ords)
-            needHessian |= package.requireReproducingKernelHessian()
-            rkUpdateInFinalize |= package.updateReproducingKernelsInFinalize()
-            if ords:
+            req = package.requireReproducingKernels()
+            rkExplicitOrders = rkExplicitOrders.union(req[0])
+            rkImplicitOrders = rkImplicitOrders.union(req[1])
+            needHessian |= req[2]
+            if req[0] or req[1]:
                 pbcs = package.boundaryConditions
                 rkbcs += [bc for bc in pbcs if not bc in rkbcs]
                 if index == -1:
                     index = ipack
-        if rkorders:
-            if W is None:
-                raise RuntimeError("SpheralController ERROR: the base interpolation kernel 'W' must be specified to the SpheralController when using Reproducing Kernels")
-            self.RKCorrections = RKCorrections(orders = rkorders,
-                                               dataBase = db,
-                                               W = W,
-                                               volumeType = volumeType,
-                                               needHessian = needHessian,
-                                               updateInFinalize = rkUpdateInFinalize)
-            for bc in rkbcs:
-                self.RKCorrections.appendBoundary(bc)
-            if facetedBoundaries is not None:
-                for b in facetedBoundaries:
-                    self.RKCorrections.addFacetedBoundary(b)
-            packages.insert(index, self.RKCorrections)
-            self.integrator.resetPhysicsPackages(packages)
-        
-        # InflowOutflowBoundary can cause issues for other packages if it is not last
-        if any("InflowOutflowBoundary" in type(p).__name__ for p in packages):
-            packages.sort(key=lambda p: "InflowOutflowBoundary" in type(p).__name__)
-            self.integrator.resetPhysicsPackages(packages)
-        
-        return
+        rkOrders = rkExplicitOrders.union(rkImplicitOrders)
+        if not rkOrders:
+            return
+
+        if W is None:
+            raise RuntimeError("SpheralController ERROR: the base interpolation kernel 'W' "
+                               "must be specified to the SpheralController when using Reproducing Kernels")
+
+        self.RKCorrections = RKCorrections(orders = rkOrders,
+                                           dataBase = db,
+                                           W = W,
+                                           needHessian = needHessian,
+                                           updateInStep = bool(rkExplicitOrders),
+                                           updateInFinalize = bool(rkImplicitOrders))
+        for bc in rkbcs:
+            self.RKCorrections.appendBoundary(bc)
+        packages.insert(index, self.RKCorrections)
+        self.integrator.resetPhysicsPackages(packages)
+
+    #--------------------------------------------------------------------------
+    # Insert a volume package (VoronoiCells or VolumeUpdate) before any
+    # packages that need volumes.
+    #--------------------------------------------------------------------------
+    def _insertVolume(self, W, volumeType, facetedBoundaries, forceVoronoi):
+        packages = self.integrator.physicsPackages()
+        db = self.integrator.dataBase
+
+        # Gather volume requirements from all packages
+        volbcs = []
+        needStep = False
+        needFinalize = False
+        needVoronoi = forceVoronoi or volumeType == VolumeType.VoronoiVolume
+        index = -1
+        for (ipack, package) in enumerate(packages):
+            req = package.requireVolumes()
+            explicitVol, implicitVol, voronoi = req[0], req[1], req[2]
+            needStep |= explicitVol
+            needFinalize |= implicitVol
+            needVoronoi |= voronoi and (explicitVol or implicitVol)
+            pbcs = package.boundaryConditions
+            volbcs += [bc for bc in pbcs if not bc in volbcs]
+            if explicitVol or implicitVol:
+                if index == -1:
+                    index = ipack
+
+        if index == -1 and (needVoronoi or volumeType is not None):
+            index = 0
+        if index == -1:
+            return  # No volume package needed
+
+        # Insert before the first package that needs volumes
+        if needVoronoi:
+            vt = volumeType if volumeType is not None else VolumeType.VoronoiVolume
+            if vt != VolumeType.VoronoiVolume:
+                print(f"WARNING: Voronoi volume will be overwritten by {vt.name}")
+            VC = eval("VoronoiCells" + self.dim)
+            fb = eval("vector_of_FacetedVolume{}(facetedBoundaries)".format(self.dim))
+            self.VoronoiCells = VC(volumeType = vt,
+                                   W = W,
+                                   facetedBoundaries = fb,
+                                   updateInStep = needStep,
+                                   updateInFinalize = needFinalize)
+            self.VolumeUpdate = self.VoronoiCells
+            for bc in volbcs:
+                self.VoronoiCells.appendBoundary(bc)
+            packages.insert(index, self.VoronoiCells)
+        else:
+            # Simple volume computation (m/rho, sum, hull, H)
+            vt = volumeType if volumeType is not None else VolumeType.MassOverDensity
+            VU = eval("VolumeUpdate" + self.dim)
+            self.VolumeUpdate = VU(volumeType = vt,
+                                   W = W,
+                                   updateInStep = needStep,
+                                   updateInFinalize = needFinalize)
+            for bc in volbcs:
+                self.VolumeUpdate.appendBoundary(bc)
+            packages.insert(index, self.VolumeUpdate)
+
+        self.integrator.resetPhysicsPackages(packages)
 
     #--------------------------------------------------------------------------
     # Create an axis boundary if needed
@@ -792,13 +1080,6 @@ class SpheralController:
     #--------------------------------------------------------------------------
     # If necessary create and add a distributed boundary condition to each
     # physics package
-    #
-    # This method also enforces some priority among boundary conditions.
-    # Current prioritization:
-    #   1.  ConstantBoundaries
-    #   2.  InflowOutflowBoundaries
-    #   3.  ...
-    #   4.  DistributedBoundary
     #--------------------------------------------------------------------------
     def insertDistributedBoundary(self, physicsPackages):
 
@@ -813,30 +1094,22 @@ class SpheralController:
             exec("from SpheralCompiledPackages import TreeDistributedBoundary%s" % self.dim)
             self.domainbc = eval("TreeDistributedBoundary%s.instance()" % self.dim)
 
-        # Iterate over each of the physics packages, and arrange boundaries by priorities
+        # Iterate over each of the physics packages, and sort boundaries by priority
         for package in physicsPackages:
+            bcs = list(package.boundaryConditions)
 
-            # Make a copy of the current set of boundary conditions for this package,
-            # and assign priorities to enforce the desired order
-            nbcs0 = len(package.boundaryConditions)
-            bcs = list(zip(list(package.boundaryConditions), range(nbcs0)))  # [(bc, priority), ...]
+            # Add the domain bc if needed
             if self.domainbc:
-                bcs.append((self.domainbc, nbcs0))
+                bcs.append(self.domainbc)
 
-            # Some packages need particular priorities for ordering
-            for i, (bc, priority0) in enumerate(bcs):
-                if isinstance(bc, eval(f"ConstantBoundary{self.dim}")):
-                    bcs[i] = (bc, -2)
-                if isinstance(bc, eval(f"InflowOutflowBoundary{self.dim}")):
-                    bcs[i] = (bc, -1)
-
-            # Sort boundaries by priority
-            bcs.sort(key = lambda x: x[1])
-            #sortedbcs = [x for _,x in sorted(zip(priorities, bcs), key=lambda tup: tup[0])]
+            # Stable sort by priority (preserves insertion order among equal priorities).
+            # The priorities that enforce ordering for particular boundaries (such as
+            # ConstantBoundary and InflowOutflowBoundary) are defined by Boundary::priority.
+            sortedbcs = sorted(bcs, key=lambda bc: bc.priority)
 
             # Reassign the package boundary conditions in proper order and including the parallel boundary
             package.clearBoundaries()
-            for bc, priority in bcs:
+            for bc in sortedbcs:
                 package.appendBoundary(bc)
 
         # That's it.
@@ -987,8 +1260,14 @@ class SpheralController:
                 method = eval(f"SPHSmoothingScale{self.dim}(IdealH, self.kernel)")
 
             # Get needed packages
+            # requireVolumes returns {explicit, implicit, needVoronoi}, so a package needs
+            # the VoronoiCells package if it wants volumes at all and requires the full
+            # Voronoi geometry to get them.
             packages = eval(f"vector_of_Physics{self.dim}()")
-            if method.requireVoronoiCells() or any(p.requireVoronoiCells() for p in extraPackages):
+            def _needsVoronoi(pkg):
+                r = pkg.requireVolumes()
+                return (r[0] or r[1]) and r[2]
+            if _needsVoronoi(method) or any(_needsVoronoi(p) for p in extraPackages):
                 packages.append(self.VoronoiCells)
             packages.append(method)
 
