@@ -14,7 +14,6 @@ template<typename Dimension>
 inline
 ViewManager<Dimension>::ViewManager(const StateBase<Dimension>& state):
   mViewPtrs(),
-  mValueCache(),
   mStateBasePtr(&state) {
 }
 
@@ -65,11 +64,8 @@ ViewManager<Dimension>::fields(const KeyType& key,
                                bool allowNone) {
   REQUIRE2(mStateBasePtr != nullptr,
            "ViewManager ERROR: attempt to extract fields " << key << " from null State pointer");
-  mValueCache.emplace_back(mStateBasePtr->template fields<Value>(key, allowNone));
-  auto& fl = std::any_cast<FieldList<Dimension, Value>&>(mValueCache.back());
-  auto flv = fl.view();
-  this->enroll(flv);
-  return flv;
+  const auto fieldList = mStateBasePtr->template fields<Value>(key, allowNone);
+  return this->fields(fieldList);
 }
 
 template<typename Dimension>
@@ -80,6 +76,22 @@ ViewManager<Dimension>::fields(const KeyType& key,
                                const Value& dummy,
                                bool allowNone) {
   return this->template fields<Value>(key, allowNone);
+}
+
+//------------------------------------------------------------------------------
+// Manage a FieldList returned by value, such as one of the DataBase FieldList
+// accessors.  ManagedFieldList owns the outer FieldList metadata aliased by the
+// returned FieldListView and forwards move/touch recursively.
+//------------------------------------------------------------------------------
+template<typename Dimension>
+template<typename Value>
+inline
+FieldListView<Dimension, Value>
+ViewManager<Dimension>::fields(const FieldList<Dimension, Value>& fieldList) {
+  auto managed = std::make_unique<ManagedFieldList<Dimension, Value>>(fieldList);
+  auto result = managed->view();
+  mViewPtrs.emplace_back(std::move(managed));
+  return result;
 }
 
 //------------------------------------------------------------------------------

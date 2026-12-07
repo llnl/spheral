@@ -14,6 +14,7 @@ set(Threading_headers
     ViewManagerInline.hh
     ManagedViewBase.hh
     ManagedView.hh
+    ManagedFieldList.hh
   )
 
 spheral_add_package(Threading)

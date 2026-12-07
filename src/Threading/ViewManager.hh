@@ -8,10 +8,11 @@
 #define __Spheral_ViewManager__
 
 #include "Threading/ManagedView.hh"
+#include "Threading/ManagedFieldList.hh"
+#include "DataBase/StateBase.hh"
 
 #include <memory>
 #include <vector>
-#include <any>
 
 namespace Spheral {
   
@@ -41,6 +42,10 @@ public:
                                                                   const Value& dummy,
                                                                   bool allowNone = false);
 
+  // Manage a FieldList returned by value, such as DataBase::globalPosition().
+  // The manager retains an owning FieldList for the lifetime of the view.
+  template<typename Value> FieldListView<Dimension, Value> fields(const FieldList<Dimension, Value>& fieldList);
+
   // Get an arbitrary type from the StateBase
   template<typename Value, typename View = typename Value::ViewType> View get(const KeyType& key);
 
@@ -54,7 +59,6 @@ public:
 
 private:
   std::vector<std::unique_ptr<ManagedViewBase>> mViewPtrs;
-  std::vector<std::any> mValueCache;
   const StateBase<Dimension>* mStateBasePtr = nullptr;
 };
 
