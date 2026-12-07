@@ -4,7 +4,7 @@ spack:
     - [spheral]
     - [+mpi, ~mpi]
     - [+rocm, ~rocm]
-    - ['%rocmcc']
+    - ['%rocmcc@6.4.3']
   view: false
   develop:
     spheral:

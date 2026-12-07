@@ -20,6 +20,7 @@ Do a performance regression test on LC systems with the following steps:
 
 import os, sys, shutil, glob
 import argparse
+import time
 
 try:
     import thicket as th
@@ -170,6 +171,12 @@ def filter_tests(cmdata, refdata):
     test_dict["spec"] = update_spec(test_dict["spec"])
     return refdata.filter_metadata(lambda x: match_metadata(x, test_dict))
 
+def compare_file_time(cfile, num_of_months):
+    tdelta = (time.time() - os.path.getmtime(cfile))/ (60*60*24)
+    if (tdelta < 30*num_of_months):
+        return True
+    return False
+
 def get_caliper_files_and_bench(file_path):
     atsFile = os.path.join(file_path, "atsr.py")
     cali_files = []
@@ -238,6 +245,9 @@ def main():
                         help="If comparing a specific test, default is compare all.")
     parser.add_argument("--display", action="store_true",
                         help="Display a tree for timers that failed.")
+    parser.add_argument("--max-months", type=int, default=3,
+                        help="Maximum number of months to use when retrieving "+\
+                        "historical timing data")
     args = parser.parse_args()
 
     # Create a Thicket of the current performance data
@@ -310,6 +320,8 @@ def main():
 
     if (len(cali_ref_files) == 0):
         raise Exception(f"No Caliper files found in {cali_ref_files}")
+    if (args.max_months):
+        cali_ref_files = [cf for cf in cali_ref_files if compare_file_time(cf, args.max_months)]
 
     test_status = {}
     # Iterate over each test

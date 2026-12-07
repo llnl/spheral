@@ -50,8 +50,6 @@ commandLine(nx1 = 100,
 
             nPerh = 1.51,
 
-            Qconstructor = MonaghanGingoldViscosity,
-            #Qconstructor = TensorMonaghanGingoldViscosity,
             Cl = 0.0,
             Cq = 0.0,
             linearInExpansion = False,
@@ -69,7 +67,6 @@ commandLine(nx1 = 100,
 
             SVPH = False,
             CRKSPH = False,
-            TSPH = False,
             PSPH = False,
             IntegratorConstructor = CheapSynchronousRK2Integrator,
             steps = None,
@@ -105,20 +102,17 @@ commandLine(nx1 = 100,
             )
 
 if SVPH:
-    HydroConstructor = SVPHFacetedHydro
+    HydroConstructor = Spheral.SVPH
 elif CRKSPH:
-    HydroConstructor = CRKSPHHydro
-    Qconstructor = LimitedMonaghanGingoldViscosity
-elif TSPH:
-    HydroConstructor = TaylorSPHHydro
+    HydroConstructor = Spheral.CRKSPH
 elif PSPH:
-    HydroConstructor = PSPHHydro
+    HydroConstructor = Spheral.PSPH
 else:
-    HydroConstructor = SPHHydro
+    HydroConstructor = Spheral.SPH
 
 dataDir = os.path.join(dataDirBase,
                        str(HydroConstructor).split("'")[1].split(".")[-1],
-                       str(Qconstructor).split("'")[1].split(".")[-1],
+                       "defaultQ",
                        "nx=%i" % nx1)
 restartDir = os.path.join(dataDir, "restarts")
 restartBaseName = os.path.join(restartDir, "AcousticWave-planar-1d-%i" % nx1)
@@ -257,52 +251,33 @@ output("db.numNodeLists")
 output("db.numFluidNodeLists")
 
 #-------------------------------------------------------------------------------
-# Construct the artificial viscosity.
-#-------------------------------------------------------------------------------
-q = Qconstructor(Cl, Cq, linearInExpansion = linearInExpansion)
-q.epsilon2 = epsilon2
-q.limiter = Qlimiter
-output("q")
-output("q.Cl")
-output("q.Cq")
-output("q.epsilon2")
-output("q.limiter")
-
-#-------------------------------------------------------------------------------
 # Construct the hydro physics object.
 #-------------------------------------------------------------------------------
 if SVPH:
-    hydro = HydroConstructor(W = WT, 
-                             Q = q,
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
                              cfl = cfl,
                              compatibleEnergyEvolution = compatibleEnergy,
                              XSVPH = XSPH,
                              linearConsistent = linearConsistent,
                              densityUpdate = densityUpdate,
                              HUpdate = HUpdate,
-                             xmin = Vector(-100.0),
-                             xmax = Vector( 100.0))
+                             xmin = (-100.0,),
+                             xmax = (100.0,))
 elif CRKSPH:
-    hydro = HydroConstructor(W = WT, 
-                             Q = q,
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
                              filter = filter,
                              cfl = cfl,
                              compatibleEnergyEvolution = compatibleEnergy,
-                             correctionOrder = correctionOrder,
+                             order = correctionOrder,
                              XSPH = XSPH,
                              densityUpdate = densityUpdate,
                              HUpdate = HUpdate)
 
-elif TSPH:
-    hydro = HydroConstructor(W = WT, 
-                             Q = q,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             XSPH = XSPH,
-                             HUpdate = HUpdate)
 else:
-    hydro = HydroConstructor(W = WT, 
-                             Q = q,
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
                              cfl = cfl,
                              compatibleEnergyEvolution = compatibleEnergy,
                              gradhCorrection = gradhCorrection,
@@ -312,6 +287,21 @@ else:
                              HUpdate = HUpdate,
                              epsTensile = epsilonTensile,
                              nTensile = nTensile)
+#-------------------------------------------------------------------------------
+# Construct the artificial viscosity.
+#-------------------------------------------------------------------------------
+q = hydro.Q
+q.Cl = Cl
+q.Cq = Cq
+q.linearInExpansion = linearInExpansion
+q.epsilon2 = epsilon2
+q.limiter = Qlimiter
+output("q")
+output("q.Cl")
+output("q.Cq")
+output("q.epsilon2")
+output("q.limiter")
+
 output("hydro")
 
 #-------------------------------------------------------------------------------
