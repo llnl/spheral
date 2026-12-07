@@ -112,7 +112,6 @@ commandLine(nx1 = 128,
             riemannGradientType = HydroAccelerationGradient,
 
             # artificial viscosity
-            Qconstructor = LimitedMonaghanGingoldViscosity,
             Cl = 1.0,
             Cq = 1.0,
             boolReduceViscosity = False,
@@ -178,7 +177,6 @@ useArtificialViscosity=True
 if svph:
     hydroname = "SVPH"
 elif crksph:
-    Qconstructor = LimitedMonaghanGingoldViscosity
     hydroname = "CRK"+hydroname
 elif psph:
     hydroname = "P"+hydroname
@@ -199,7 +197,7 @@ dataDir = os.path.join(dataDir,
                        "gval=%g" % (gval),
                        "w0=%g" % w0,
                        hydroname,
-                       Qconstructor.__name__,
+                       "defaultQ",
                        KernelConstructor.__name__,
                        "densityUpdate=%s" % (densityUpdate),
                        "correctionOrder=%s" % (correctionOrder),
@@ -207,7 +205,7 @@ dataDir = os.path.join(dataDir,
                        "filter=%s" % filter,
                        "compatible=%s" % compatibleEnergy,
                        "Cullen=%s" % boolCullenViscosity,
-                       "%s-Cl=%g-Cq=%g" % (str(Qconstructor).split("'")[1].split(".")[-1], Cl, Cq),
+                       "%s-Cl=%g-Cq=%g" % ("defaultQ", Cl, Cq),
                        "%ix%i" % (nx1, ny1),
                        "nPerh=%g-Qhmult=%g" % (nPerh, Qhmult))
 restartDir = os.path.join(dataDir, "restarts")
@@ -307,28 +305,11 @@ output("db.numNodeLists")
 output("db.numFluidNodeLists")
 
 #-------------------------------------------------------------------------------
-# Construct the artificial viscosity.
-#-------------------------------------------------------------------------------
-if useArtificialViscosity:
-    q = Qconstructor(Cl, Cq, linearInExpansion)
-    q.epsilon2 = epsilon2
-    q.limiter = Qlimiter
-    q.balsaraShearCorrection = balsaraCorrection
-    output("q")
-    output("q.Cl")
-    output("q.Cq")
-    output("q.epsilon2")
-    output("q.limiter")
-    output("q.balsaraShearCorrection")
-    output("q.linearInExpansion")
-    output("q.quadraticInExpansion")
-
-
-#-------------------------------------------------------------------------------
 # Construct the hydro physics object.
 #-------------------------------------------------------------------------------
 if crksph:
-    hydro = CRKSPH(dataBase = db,
+    hydro = Spheral.CRKSPH(dataBase = db,
+                   W = WT,
                    cfl = cfl,
                    filter = filter,
                    epsTensile = epsilonTensile,
@@ -339,10 +320,9 @@ if crksph:
                    densityUpdate = densityUpdate,
                    HUpdate = HUpdate)
 elif psph:
-    hydro = PSPH(dataBase = db,
+    hydro = Spheral.PSPH(dataBase = db,
                  cfl = cfl,
                  W = WT,
-                 Q = q,
                  filter = filter,
                  compatibleEnergyEvolution = compatibleEnergy,
                  evolveTotalEnergy = evolveTotalEnergy,
@@ -350,10 +330,9 @@ elif psph:
                  HUpdate = HUpdate,
                  XSPH = xsph,
                  ASPH = asph)
-if fsisph:
+elif fsisph:
     sumDensityNodeListSwitch =[nodes]  
     hydro = FSISPH(dataBase = db,
-                   Q=q, 
                    W = WT,
                    cfl = cfl,
                    surfaceForceCoefficient = fsiSurfaceCoefficient,              
@@ -363,7 +342,7 @@ if fsisph:
                    interfaceMethod = fsiInterfaceMethod,
                    kernelAveragingMethod = fsiKernelMethod,
                    sumDensityNodeLists = sumDensityNodeListSwitch,
-                   correctVelocityGradient = correctVelocityGradient,
+                   linearCorrectGradients = correctVelocityGradient,
                    compatibleEnergyEvolution = compatibleEnergy,  
                    evolveTotalEnergy = evolveTotalEnergy,         
                    ASPH = asph,
@@ -403,10 +382,9 @@ elif mfm:
                 epsTensile = epsilonTensile,
                 nTensile = nTensile)
 else:
-    hydro = SPH(dataBase = db,
+    hydro = Spheral.SPH(dataBase = db,
                 cfl = cfl,
                 W = WT,
-                Q = q,
                 compatibleEnergyEvolution = compatibleEnergy,
                 evolveTotalEnergy = evolveTotalEnergy,
                 gradhCorrection = gradhCorrection,
@@ -418,12 +396,31 @@ else:
                 epsTensile = epsilonTensile,
                 nTensile = nTensile)
 
+#-------------------------------------------------------------------------------
+# Construct the artificial viscosity.
+#-------------------------------------------------------------------------------
+if useArtificialViscosity:
+    q = hydro.Q
+    q.Cl = Cl
+    q.Cq = Cq
+    q.linearInExpansion = linearInExpansion
+    q.epsilon2 = epsilon2
+    q.limiter = Qlimiter
+    q.balsaraShearCorrection = balsaraCorrection
+    output("q")
+    output("q.Cl")
+    output("q.Cq")
+    output("q.epsilon2")
+    output("q.limiter")
+    output("q.balsaraShearCorrection")
+    output("q.linearInExpansion")
+    output("q.quadraticInExpansion")
+
+
 output("hydro")
-output("hydro.kernel()")
 output("hydro.cfl")
 output("hydro.compatibleEnergyEvolution")
 output("hydro.densityUpdate")
-output("hydro.HEvolution")
 
 packages = [hydro]
 

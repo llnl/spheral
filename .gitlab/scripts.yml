@@ -84,6 +84,7 @@
     - if [[ -d $INSTALL_DIR ]]; then $RUN_CMD -n $NPROC drm $INSTALL_DIR; else echo "No install exists."; fi
     - cd $CI_BUILD_DIR
     - ./$SCRIPT_DIR/devtools/host-config-build.py --no-clean --build --nprocs $NPROC --host-config gitlab.cmake --install-dir $INSTALL_DIR
+    - $RUN_CMD -n $NPROC dchmod --mode g+rx $INSTALL_DIR
   artifacts:
     paths:
       - ci-dir.txt

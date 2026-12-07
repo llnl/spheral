@@ -51,8 +51,6 @@ commandLine(air2He1 = 2.0,            # Ratio of zone lengths in Air/He
             ASPH = False,
             SPH = True,   # This just chooses the H algorithm -- you can use this with CRKSPH for instance.
             filter = 0.0,   # CRKSPH filtering
-            Qconstructor = MonaghanGingoldViscosity,
-            #Qconstructor = TensorMonaghanGingoldViscosity,
             Cl = 1.0, 
             Cq = 0.75,
             Qlimiter = False,
@@ -135,27 +133,26 @@ r1He = rHe + nintHe*drHe
 # Decide on our hydro algorithm.
 if SVPH:
     if ASPH:
-        HydroConstructor = ASVPHFacetedHydro
+        HydroConstructor = Spheral.ASVPH
     else:
-        HydroConstructor = SVPHFacetedHydro
+        HydroConstructor = Spheral.SVPH
 elif CRKSPH:
     if ASPH:
-        HydroConstructor = ACRKSPHHydro
+        HydroConstructor = Spheral.ACRKSPH
     else:
-        HydroConstructor = CRKSPHHydro
-    Qconstructor = LimitedMonaghanGingoldViscosity
+        HydroConstructor = Spheral.CRKSPH
 else:
     if ASPH:
-        HydroConstructor = ASPHHydro
+        HydroConstructor = Spheral.ASPH
     else:
-        HydroConstructor = SPHHydro
+        HydroConstructor = Spheral.SPH
 
 dataDir = os.path.join(dataDir,
                        "nrHe=%i" % nrHe,
                        str(HydroConstructor).split("'")[1].split(".")[-1],
                        "densityUpdate=%s" % densityUpdate,
                        "XSPH=%s" % XSPH,
-                       "%s-Cl=%g-Cq=%g" % (str(Qconstructor).split("'")[1].split(".")[-1], Cl, Cq),
+                       "%s-Cl=%g-Cq=%g" % ("defaultQ", Cl, Cq),
                        "nPerh=%g" % nPerh)
 restartDir = os.path.join(dataDir, "restarts")
 vizDir = os.path.join(dataDir, "visit")
@@ -225,7 +222,7 @@ if restoreCycle is None:
                                                  originreject = (x0He, y0He),
                                                  theta = 2*pi,
                                                  nNodePerh = nPerh,
-                                                 SPH = (HydroConstructor == SPHHydro))
+                                                 SPH = (HydroConstructor == Spheral.SPH))
         generatorAir = GenerateNodeDistribution2d(nxAir1, nyAir1, airDensity,
                                                   distributionType = "lattice",
                                                   xmin = (x0Air1, y0),
@@ -234,7 +231,7 @@ if restoreCycle is None:
                                                   originreject = (x0He, y0He),
                                                   reversereject = True,
                                                   nNodePerh = nPerh,
-                                                  SPH = (HydroConstructor == SPHHydro))
+                                                  SPH = (HydroConstructor == Spheral.SPH))
     else:
         generatorHe = GenerateNodeDistribution2d(nrHe, nrHe, HeDensity,
                                                  distributionType = HeSeed,
@@ -243,7 +240,7 @@ if restoreCycle is None:
                                                  theta = 2*pi,
                                                  offset = (x0He, y0He),
                                                  nNodePerh = nPerh,
-                                                 SPH = (HydroConstructor == SPHHydro))
+                                                 SPH = (HydroConstructor == Spheral.SPH))
         generatorAir1 = GenerateNodeDistribution2d(nxAir1, nyAir1, airDensity,
                                                    distributionType = "lattice",
                                                    xmin = (x0Air1, y0),
@@ -252,7 +249,7 @@ if restoreCycle is None:
                                                    originreject = (x0He, y0He),
                                                    reversereject = True,
                                                    nNodePerh = nPerh,
-                                                   SPH = (HydroConstructor == ASPHHydro))
+                                                   SPH = (HydroConstructor == Spheral.ASPH))
         # This is a litle hacky -- in order to get a smooth interface on the bubble we
         # want exactly the same number of nodes in a ring for the inner boundary of the
         # air as are in the outer ring of nodes in the He.
@@ -265,14 +262,14 @@ if restoreCycle is None:
                                                              theta = 2*pi,
                                                              offset = (x0He, y0He),
                                                              nNodePerh = nPerh,
-                                                             SPH = (HydroConstructor == SPHHydro))
+                                                             SPH = (HydroConstructor == Spheral.SPH))
         generatorAir = CompositeNodeDistribution(generatorAir1, generatorAir1_interface)
     generatorAir2 = GenerateNodeDistribution2d(nxAir2, nyAir2, airDensity,
                                                distributionType = "lattice",
                                                xmin = (x0Air2, y0),
                                                xmax = (x1Air2, y1),
                                                nNodePerh = nPerh,
-                                               SPH = (HydroConstructor == SPHHydro))
+                                               SPH = (HydroConstructor == Spheral.SPH))
 
     distributeNodes((nodesAir1, generatorAir),
                     (nodesHe, generatorHe),
@@ -296,9 +293,51 @@ output("db.numNodeLists")
 output("db.numFluidNodeLists")
 
 #-------------------------------------------------------------------------------
+# Construct the hydro physics object.
+#-------------------------------------------------------------------------------
+if SVPH:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             densityUpdate = densityUpdate,
+                             XSVPH = XSPH,
+                             linearConsistent = linearConsistent,
+                             generateVoid = False,
+                             HUpdate = HUpdate,
+                             fcentroidal = fcentroidal,
+                             fcellPressure = fcellPressure,
+                             xmin = (-2.0, -2.0),
+                             xmax = (3.0, 3.0))
+                             # xmin = Vector(x0 - 0.5*(x2 - x0), y0 - 0.5*(y2 - y0)),
+                             # xmax = Vector(x2 + 0.5*(x2 - x0), y2 + 0.5*(y2 - y0)))
+elif CRKSPH:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             filter = filter,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             XSPH = XSPH,
+                             densityUpdate = densityUpdate,
+                             HUpdate = HUpdate)
+else:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             gradhCorrection = gradhCorrection,
+                             XSPH = XSPH,
+                             densityUpdate = densityUpdate,
+                             HUpdate = HUpdate,
+                             epsTensile = epsilonTensile,
+                             nTensile = nTensile)
+
+#-------------------------------------------------------------------------------
 # Construct the artificial viscosity.
 #-------------------------------------------------------------------------------
-q = Qconstructor(Cl, Cq)
+q = hydro.Q
+q.Cl = Cl
+q.Cq = Cq
 q.epsilon2 = epsilon2
 q.limiter = Qlimiter
 q.balsaraShearCorrection = balsaraCorrection
@@ -309,52 +348,10 @@ output("q.epsilon2")
 output("q.limiter")
 output("q.balsaraShearCorrection")
 
-#-------------------------------------------------------------------------------
-# Construct the hydro physics object.
-#-------------------------------------------------------------------------------
-if SVPH:
-    hydro = HydroConstructor(W = WT,
-                             Q = q,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             densityUpdate = densityUpdate,
-                             XSVPH = XSPH,
-                             linearConsistent = linearConsistent,
-                             generateVoid = False,
-                             HUpdate = HUpdate,
-                             fcentroidal = fcentroidal,
-                             fcellPressure = fcellPressure,
-                             xmin = Vector(-2.0, -2.0),
-                             xmax = Vector(3.0, 3.0))
-                             # xmin = Vector(x0 - 0.5*(x2 - x0), y0 - 0.5*(y2 - y0)),
-                             # xmax = Vector(x2 + 0.5*(x2 - x0), y2 + 0.5*(y2 - y0)))
-elif CRKSPH:
-    hydro = HydroConstructor(W = WT,
-                             Q = q,
-                             filter = filter,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             XSPH = XSPH,
-                             densityUpdate = densityUpdate,
-                             HUpdate = HUpdate)
-else:
-    hydro = HydroConstructor(W = WT,
-                             Q = q,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             gradhCorrection = gradhCorrection,
-                             XSPH = XSPH,
-                             densityUpdate = densityUpdate,
-                             HUpdate = HUpdate,
-                             epsTensile = epsilonTensile,
-                             nTensile = nTensile)
-
 output("hydro")
-output("hydro.kernel()")
 output("hydro.cfl")
 output("hydro.compatibleEnergyEvolution")
 output("hydro.densityUpdate")
-output("hydro.HEvolution")
 
 packages = [hydro]
 

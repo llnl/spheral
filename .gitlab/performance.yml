@@ -16,14 +16,16 @@
     - INSTALL_BENCHMARK_DIR=$(./bin/spheral-ats --get-benchmark)
     - PERF_OUT_DIR=$INSTALL_BENCHMARK_DIR/$(date +%s)
     - echo "Creating benchmark directory at ${PERF_OUT_DIR}"
+    - PERF_LOG=${HOSTNAME}_perf_logs
+    - GPU_PERF_LOG=${HOSTNAME}_gpu_perf_logs
     - mkdir -p $PERF_OUT_DIR
     - echo "Running performance tests using install at $INSTALL_DIR"
-    - rm -rf perf_logs gpu_perf_logs
-    - ./bin/spheral-ats --ciRun --numNodes 2 --logs perf_logs $INSTALL_DIR/$PERF_ATS_FILE
-    - cp perf_logs/*.cali $PERF_OUT_DIR
-    - ./bin/spheral-ats --gpu --ciRun --numNodes 2 --logs gpu_perf_logs $INSTALL_DIR/$PERF_ATS_FILE
+    - rm -rf ${PERF_LOG} ${GPU_PERF_LOG}
+    - ./bin/spheral-ats --ciRun --numNodes 2 --logs ${PERF_LOG} $INSTALL_DIR/$PERF_ATS_FILE
+    - cp ${PERF_LOG}/*.cali $PERF_OUT_DIR
+    - ./bin/spheral-ats --gpu --ciRun --numNodes 2 --logs ${GPU_PERF_LOG} $INSTALL_DIR/$PERF_ATS_FILE
     # Copy caliper files to the benchmark directory and don't complain if you cant
-    - cp gpu_perf_logs/*.cali $PERF_OUT_DIR 2>/dev/null || true
+    - cp ${GPU_PERF_LOG}/*.cali $PERF_OUT_DIR 2>/dev/null || true
     - chmod -R gu+rx $PERF_OUT_DIR
     - chgrp -R sduser $PERF_OUT_DIR
 
