@@ -70,6 +70,7 @@ Notable changes include:
       * Spheral now links to `umpire::umpire`, removing deprecated Umpire target warnings from Spheral builds.
       * Corrected the external Automake version from 1.13.4 to 1.16.1 in the TOSS system configuration.
     * Docker now uses 4 processors for the C++ and Pybind11 build portions.
+    * Added high level architecture design documentation for Spheral development
 
   * Bug Fixes / improvements:
     * Added C++ parity coverage for Neighbor tests and corrected ConnectivityMap intersection validation to compare against computed results.
