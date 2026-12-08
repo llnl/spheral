@@ -226,11 +226,11 @@ SPHERAL_HOST_DEVICE
 typename Dimension::Scalar
 DataBaseView<Dimension>::
 maxNodesPerSmoothingScale() const {
-  if (mNodeListViews.empty()) {
-    return 0.0;
-  } else {
-    return std::ranges::max(mNodeListViews, {}, &NodeListView<Dimension>::nodesPerSmoothingScale);
+  Scalar result = 0.0;
+  for (auto i = 0u; i < mNodeListViews.size(); ++i) {
+    result = std::max(result, mNodeListViews[i].nodesPerSmoothingScale());
   }
+  return result;
 }
 
 }

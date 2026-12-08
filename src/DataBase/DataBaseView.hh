@@ -130,6 +130,6 @@ template<typename Dimension> int DataBaseView<Dimension>::nDim = Dimension::nDim
 }
 
 // Include these here to help classes including DataBaseView
-#include "DataBase/DataBaseView.hh"
+#include "DataBase/DataBaseViewInline.hh"
 
 #endif
