@@ -152,7 +152,26 @@ rebuild(const bool buildGhostConnectivity,
   mBuildIntersectionConnectivity = buildIntersectionConnectivity;
   mOffsets.clear();
 
-  computeConnectivity();
+  computeConnectivity<EXEC_POLICY>();
+  ENSURE(valid());
+}
+
+//------------------------------------------------------------------------------
+// Rebuild using an explicitly selected RAJA execution policy.
+//------------------------------------------------------------------------------
+template<typename Dimension>
+template<typename ExecutionPolicy>
+void
+ConnectivityMap<Dimension>::
+rebuildForExecutionPolicy(const bool buildGhostConnectivity,
+                          const bool buildOverlapConnectivity,
+                          const bool buildIntersectionConnectivity) {
+  mBuildGhostConnectivity = buildGhostConnectivity or buildIntersectionConnectivity;
+  mBuildOverlapConnectivity = buildOverlapConnectivity;
+  mBuildIntersectionConnectivity = buildIntersectionConnectivity;
+  mOffsets.clear();
+
+  computeConnectivity<ExecutionPolicy>();
   ENSURE(valid());
 }
 
@@ -653,6 +672,7 @@ valid() const {
 // computeConnectivity dispatch method necessary since Neighbor is a std::variant
 //------------------------------------------------------------------------------
 template<typename Dimension>
+template<typename ExecutionPolicy>
 void
 ConnectivityMap<Dimension>::
 computeConnectivity() {
@@ -669,7 +689,7 @@ computeConnectivity() {
   const auto& neighborVariant = mDataBase.neighbor();
   visitNeighbor(neighborVariant,
                 [this](const auto& neighbor) {
-                  this->computeConnectivityImpl(neighbor);
+                  this->template computeConnectivityImpl<ExecutionPolicy>(neighbor);
                 });
 }
 
@@ -677,7 +697,7 @@ computeConnectivity() {
 // Internal method to build the connectivity for the requested set of NodeLists.
 //------------------------------------------------------------------------------
 template<typename Dimension>
-template<typename NeighborType>
+template<typename ExecutionPolicy, typename NeighborType>
 void
 ConnectivityMap<Dimension>::
 computeConnectivityImpl(const NeighborType& neighbor) {
@@ -763,7 +783,7 @@ computeConnectivityImpl(const NeighborType& neighbor) {
 #endif
 
       const auto numMasterGroups = neighborView.numMasterGroups();
-      RAJA::forall<EXEC_POLICY>(TRS_UINT(0u, numMasterGroups),
+      RAJA::forall<ExecutionPolicy>(TRS_UINT(0u, numMasterGroups),
       [=] SPHERAL_HOST_DEVICE (const size_t groupIndex) {
         const auto numMembers = neighborView.numMasters(groupIndex);
         if (numMembers == 0u) return;

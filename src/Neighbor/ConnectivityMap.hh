@@ -51,6 +51,14 @@ public:
                const bool buildOverlapConnectivity,
                const bool buildIntersectionConnectivity);
 
+  // Rebuild using an explicitly selected RAJA execution policy.  This is
+  // useful for validating that host and device policies produce identical
+  // connectivity in a single configured build.
+  template<typename ExecutionPolicy>
+  void rebuildForExecutionPolicy(const bool computeGhostConnectivity,
+                                 const bool buildOverlapConnectivity,
+                                 const bool buildIntersectionConnectivity);
+
   // Patch the connectivity information:
   // flags   -- (0,1): 0 => node deleted, 1 => node preserved
   // old2new -- maps old -> new node indices.
@@ -214,8 +222,9 @@ private:
 
   // Internal method to fill in the connectivity, once the set of NodeLists 
   // is determined.
-  void computeConnectivity();
-  template<typename NeighborType> void computeConnectivityImpl(const NeighborType& neighbor);
+  template<typename ExecutionPolicy> void computeConnectivity();
+  template<typename ExecutionPolicy, typename NeighborType>
+  void computeConnectivityImpl(const NeighborType& neighbor);
   void buildPerPointConnectivity();
 };
 
