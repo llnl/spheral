@@ -1,6 +1,5 @@
 set(DataBase_inst
     DataBase
-    DataBaseView
     ReplaceWithRatioPolicy
     State
     StateBase
@@ -16,6 +15,7 @@ set(DataBase_headers
     DataBase.hh
     DataBaseInline.hh
     DataBaseView.hh
+    DataBaseViewInline.hh
     UpdatePolicyBase.hh
     UpdatePolicyBaseInline.hh
     FieldUpdatePolicy.hh

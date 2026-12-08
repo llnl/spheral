@@ -3,15 +3,13 @@
 //
 // Created by JMO, Tue Oct 20 13:45:31 PDT 2026
 //----------------------------------------------------------------------------//
-#include "DataBase/DataBaseView.hh"
-#include "Field/FieldView.hh"
-#include "Field/FieldListView.hh"
-#include "Utilities/DBC.hh"
-
 #include "NodeList/NodeListView.hh"
 #include "NodeList/FluidNodeListView.hh"
 #include "NodeList/SolidNodeListView.hh"
 #include "NodeList/DEMNodeListView.hh"
+#include "Field/FieldView.hh"
+#include "Field/FieldListView.hh"
+#include "Utilities/DBC.hh"
 
 #include <algorithm>
 
@@ -218,6 +216,21 @@ DataBaseView<Dimension>::maxDEMNeighborSearchBuffer() const {
   return result;
   // return std::ranges::max_element(mDEMNodeListViews, {},
   //                                 [](const auto& x) { return x.neighborSearchBuffer(); });
+}
+
+//------------------------------------------------------------------------------
+// The maximum number of nodesPerSmoothingScale across NodeLists
+//------------------------------------------------------------------------------
+template<typename Dimension>
+SPHERAL_HOST_DEVICE
+typename Dimension::Scalar
+DataBaseView<Dimension>::
+maxNodesPerSmoothingScale() const {
+  if (mNodeListViews.empty()) {
+    return 0.0;
+  } else {
+    return std::ranges::max(mNodeListViews, {}, &NodeListView<Dimension>::nodesPerSmoothingScale);
+  }
 }
 
 }

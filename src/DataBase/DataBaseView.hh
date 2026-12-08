@@ -104,6 +104,9 @@ public:
   SPHERAL_HOST_DEVICE Scalar kernelExtent()                                                const { return mKernelExtent; }
   SPHERAL_HOST_DEVICE size_t generation()                                                  const { return mGeneration; }
 
+  // The maximum nodesPerSmoothingScale across NodeLists
+  SPHERAL_HOST_DEVICE Scalar maxNodesPerSmoothingScale() const;
+
 protected:
   //--------------------------- Protected Interface ---------------------------//
   SPHERAL_HOST_DEVICE void setKernelExtent(const Scalar value) {
@@ -127,11 +130,6 @@ template<typename Dimension> int DataBaseView<Dimension>::nDim = Dimension::nDim
 }
 
 // Include these here to help classes including DataBaseView
-#include "NodeList/NodeListView.hh"
-#include "NodeList/FluidNodeListView.hh"
-#include "NodeList/SolidNodeListView.hh"
-#include "NodeList/DEMNodeListView.hh"
-#include "Field/FieldView.hh"
-#include "Field/FieldListView.hh"
+#include "DataBase/DataBaseView.hh"
 
 #endif

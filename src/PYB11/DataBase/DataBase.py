@@ -779,6 +779,7 @@ will get the new value regardless of resetValues."""
                                  doc="Kernel extent used by the active Neighbor")
     maxDEMNeighborSearchBuffer = PYB11property("Scalar", "maxDEMNeighborSearchBuffer")
     generation = PYB11property("size_t", "generation", doc="Generation of the current DataBase snapshot")
+    maxNodesPerSmoothingScale("Scalar", "maxNodesPerSmoothingScale", doc="Maximum nPerh across NodeLists")
 
     globalMass = PYB11property("FieldList<%(Dimension)s, Scalar>")
     globalMassRZ = PYB11property("FieldList<%(Dimension)s, Scalar>")

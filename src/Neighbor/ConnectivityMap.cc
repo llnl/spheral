@@ -18,6 +18,7 @@
 #include "Utilities/pointDistances.hh"
 #include "Utilities/Timer.hh"
 #include "Utilities/SpheralMessage.hh"
+#include "Threading/ViewManager.hh"
 
 #include <ctime>
 
@@ -310,7 +311,7 @@ std::vector<std::vector<size_t>>
 ConnectivityMap<Dimension>::
 connectivityIntersectionForNodes(const size_t nodeListi, const size_t i,
                                  const size_t nodeListj, const size_t j,
-                                 const FieldList<Dimension, Vector>& position) const {
+                                 const FieldListView<Dimension, Vector>& position) const {
 
   // Pre-conditions.
   TIME_BEGIN("ConnectivityMap_computeIntersectionConnectivity");
@@ -705,21 +706,23 @@ computeConnectivityImpl(const NeighborType& neighbor) {
   const auto etaMax = neighbor.kernelExtent();
   const auto etaMax2 = etaMax*etaMax;
 
+  // Prepare a ViewManager
+  ViewManager<Dimension> views;
+
   // Erase any prior information.
-  mOffsets.clear();
-  mConnectivity.clear();
-  mOverlapConnectivity.clear();
+  mOffsets.clear();               // computed in buildPointConnectivity
+  mConnectivity.clear();          // computed in buildPointConnectivity
+  mOverlapConnectivity.clear();   // computed from point connectivity
   mNodeTraversalIndices = std::vector<std::vector<size_t>>(numNodeLists);
   mIntersectionConnectivity.clear();
   mNumNeighbors = mDataBase.newGlobalFieldList(size_t(0u), "Number of neighbors");
 
-  // If we're trying to be domain decomposition independent, we need a key to sort
-  // by that will give us a unique ordering regardless of position.  The Morton ordered
-  // hash fills the bill.
-  if (domainDecompIndependent) mKeys = mortonOrderIndices(mDataBase);
-
   // Fill in the ordering for walking the nodes.
   if (domainDecompIndependent) {
+    // If we're trying to be domain decomposition independent, we need a key to sort
+    // by that will give us a unique ordering regardless of position.  The Morton ordered
+    // hash fills the bill.
+    mKeys = mortonOrderIndices(mDataBase);
     for (auto [k, nptr]: enumerate(nodeLists)) {
       const auto n = nptr->numNodes();
       mNodeTraversalIndices[k].resize(n);
@@ -738,17 +741,18 @@ computeConnectivityImpl(const NeighborType& neighbor) {
     }
   }
 
-  // Create a list of flags to keep track of which nodes have been completed thus far.
-  FieldList<Dimension, int> flagNodeDone = mDataBase.newGlobalFieldList(0);
+  // Create a FieldList of flags to keep track of which nodes have been completed thus far.
+  auto flagNodeDone = views.fields(mDataBase.newGlobalFieldList(0));
 
   // Get the position and H fields.
-  const auto position = mDataBase.globalPosition();
-  const auto H = mDataBase.globalHfield();
+  const auto position = views.fields(mDataBase.globalPosition());
+  const auto H = views.fields(mDataBase.globalHfield());
 
   // Prepare memory for our results
-  std::vector<NodePairIdxType> nodePairs;
-  if (mNodePairListPtr) nodePairs.reserve(mNodePairListPtr->size());
+  auto numNodePairs = mNodePairListPtr ? mNodePairListPtr->size() : mDataBase.numNodes() * mDataBase.maxNodesPerSmoothingScale() / 2;
+  std::vector<NodePairIdxType> nodePairs(numNodePairs);
   std::vector<NodeID> masterList(Dimension::pownu(8u)), coarseNeighbors(Dimension::pownu(20u));
+  numNodePairs = 0u;
   
   // Walk the NodeLists
   for (auto [iiNodeList, nptr]: enumerate(nodeLists)) {
