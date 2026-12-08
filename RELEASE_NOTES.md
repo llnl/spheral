@@ -71,6 +71,7 @@ Notable changes include:
       * Corrected the external Automake version from 1.13.4 to 1.16.1 in the TOSS system configuration.
     * Docker now uses 4 processors for the C++ and Pybind11 build portions.
     * Docker now uses Ubuntu 26.04 with MPICH.
+    * Added high level architecture design documentation for Spheral development
 
   * Bug Fixes / improvements:
     * Use shared pybind11 container `type_caster` definitions to address ODR violations.
