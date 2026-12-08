@@ -604,12 +604,14 @@ flattenTreeAndUpdateView() {
       mFirstGhostNodes.push_back(nodeListPtr->firstGhostNode());
     }
 
-    for (const auto& level: mTree) {
+    for (auto levelID = 0u; levelID < mTree.size(); ++levelID) {
+      const auto& level = mTree[levelID];
       const auto levelBegin = mFlatTree.size();
       mFlatTreeLevelOffsets.push_back(levelBegin);
 
       for (const auto& [key, cell]: level) {
         mFlatTree.emplace_back(FlatCell(key,
+                                        levelID,
                                         mFlatTreeDaughters.size(),
                                         cell.daughters.size(),
                                         mFlatTreeMembers.size(),

@@ -36,6 +36,10 @@ public:
   using SymTensor = typename Dimension::SymTensor;
   using NodeID = std::pair<size_t, size_t>;  // (NodeList ID, node ID)
 
+  // Descendants which provide immutable, independently walkable master groups
+  // can opt into the generic parallel connectivity algorithm.
+  static constexpr bool supportsMasterNeighborIteration = false;
+
 #ifdef SPHERAL_UNIFIED_MEMORY
   template<typename T> using ContainerView = std::span<T>;
 #else
@@ -53,6 +57,26 @@ public:
   SPHERAL_HOST_DEVICE const FieldListView<Dimension, Vector>& nodeExtentView()   const { return mNodeExtentView; }
   SPHERAL_HOST_DEVICE NeighborSearchType neighborSearchType()                    const { return mSearchType; }
   SPHERAL_HOST_DEVICE Scalar kernelExtent()                                      const { return mKernelExtent; }
+
+  // Enumerate independent master groups and visit their coarse neighbors.
+  // Device-capable descendants override supportsMasterNeighborIteration and
+  // provide these methods without materializing a coarse-neighbor list.
+  SPHERAL_HOST_DEVICE size_t numMasterGroups() const {
+    return asDescendant()->numMasterGroups();
+  }
+  SPHERAL_HOST_DEVICE size_t numMasters(const size_t groupIndex) const {
+    return asDescendant()->numMasters(groupIndex);
+  }
+  SPHERAL_HOST_DEVICE NodeID master(const size_t groupIndex, const size_t masterIndex) const {
+    return asDescendant()->master(groupIndex, masterIndex);
+  }
+  SPHERAL_HOST_DEVICE size_t firstGhostNode(const size_t nodeListIndex) const {
+    return asDescendant()->firstGhostNode(nodeListIndex);
+  }
+  template<typename Visitor>
+  SPHERAL_HOST_DEVICE void forEachMasterNeighbor(const size_t groupIndex, Visitor&& visitor) const {
+    asDescendant()->forEachMasterNeighbor(groupIndex, std::forward<Visitor>(visitor));
+  }
 
   // Force the node extent field to be computed.
   SPHERAL_HOST_DEVICE void setNodeExtents(const DataBaseView<Dimension>& dataBase);

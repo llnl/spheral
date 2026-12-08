@@ -36,6 +36,7 @@ public:
   using BaseType = NeighborView<Dimension, TreeNeighborView<Dimension>>;
   using NodeID = typename BaseType::NodeID;
   template<typename T> using ContainerView = typename BaseType::template ContainerView<T>;
+  static constexpr bool supportsMasterNeighborIteration = true;
 
   // Data types we use to build the internal tree structure.
   using LevelKey = uint32_t;
@@ -111,6 +112,15 @@ public:
   SPHERAL_HOST_DEVICE bool occupied(const Vector& xi, const Scalar& hi) const;
   SPHERAL_HOST_DEVICE bool occupied(const Vector& xi, const SymTensor& Hi) const;
 
+  // Enumerate independent master groups and walk their neighbors without
+  // materializing coarse-neighbor lists.  Each flattened cell is one group.
+  SPHERAL_HOST_DEVICE size_t numMasterGroups()                const { return mFlatTreeView.size(); }
+  SPHERAL_HOST_DEVICE size_t numMasters(const size_t groupIndex) const;
+  SPHERAL_HOST_DEVICE NodeID master(const size_t groupIndex, const size_t masterIndex) const;
+  SPHERAL_HOST_DEVICE size_t firstGhostNode(const size_t nodeListIndex) const;
+  template<typename Visitor>
+  SPHERAL_HOST_DEVICE void forEachMasterNeighbor(const size_t groupIndex, Visitor&& visitor) const;
+
   // For our parallel algorithm it is useful to be able to set the master/coarse
   // information based on the given (level, cell).
   template<typename Container>
@@ -144,17 +154,20 @@ protected:
   //--------------------------------------------------------------------------
   struct FlatCell {
     CellKey key;
+    LevelKey level;
     size_t daughterOffset, numDaughters;
     size_t memberOffset, numMembers;
 
     // Constructors
-    SPHERAL_HOST_DEVICE FlatCell(): key(0), daughterOffset(0), numDaughters(0), memberOffset(0), numMembers(0) {}
+    SPHERAL_HOST_DEVICE FlatCell(): key(0), level(0), daughterOffset(0), numDaughters(0), memberOffset(0), numMembers(0) {}
     SPHERAL_HOST_DEVICE FlatCell(const CellKey key0,
+                                 const LevelKey level0,
                                  const size_t daughterOff,
                                  const size_t nDaughters,
                                  const size_t memberOff,
                                  const size_t nMembers):
       key(key0),
+      level(level0),
       daughterOffset(daughterOff),
       numDaughters(nDaughters),
       memberOffset(memberOff),

@@ -33,6 +33,7 @@ public:
   using SymTensor = typename Dimension::SymTensor;
   using NodeID = std::pair<size_t, size_t>;
   template<typename T> using Container = std::vector<T>;
+  static constexpr bool supportsMasterNeighborIteration = false;
 
   explicit PythonNeighborCallView(PythonNeighbor<Dimension>* parent);
 

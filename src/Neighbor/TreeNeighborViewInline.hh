@@ -170,6 +170,111 @@ findCell(const LevelKey levelID, const CellKey cellID) const {
 }
 
 //------------------------------------------------------------------------------
+// Flat-tree cell accessors used by parallel connectivity construction.
+//------------------------------------------------------------------------------
+template<typename Dimension>
+SPHERAL_HOST_DEVICE
+inline
+size_t
+TreeNeighborView<Dimension>::
+numMasters(const size_t groupIndex) const {
+  REQUIRE(groupIndex < mFlatTreeView.size());
+  return mFlatTreeView[groupIndex].numMembers;
+}
+
+template<typename Dimension>
+SPHERAL_HOST_DEVICE
+inline
+typename TreeNeighborView<Dimension>::NodeID
+TreeNeighborView<Dimension>::
+master(const size_t groupIndex, const size_t masterIndex) const {
+  REQUIRE(groupIndex < mFlatTreeView.size());
+  const auto& cell = mFlatTreeView[groupIndex];
+  REQUIRE(masterIndex < cell.numMembers);
+  return mFlatTreeMembersView[cell.memberOffset + masterIndex];
+}
+
+template<typename Dimension>
+SPHERAL_HOST_DEVICE
+inline
+size_t
+TreeNeighborView<Dimension>::
+firstGhostNode(const size_t nodeListIndex) const {
+  REQUIRE(nodeListIndex < mFirstGhostNodeView.size());
+  return mFirstGhostNodeView[nodeListIndex];
+}
+
+//------------------------------------------------------------------------------
+// Visit all coarse neighbors for the master group using a bounded
+// depth-first stack.
+//------------------------------------------------------------------------------
+template<typename Dimension>
+template<typename Visitor>
+SPHERAL_HOST_DEVICE
+inline
+void
+TreeNeighborView<Dimension>::
+forEachMasterNeighbor(const size_t groupIndex, Visitor&& visitor) const {
+  REQUIRE(groupIndex < mFlatTreeView.size());
+  const auto& masterCell = mFlatTreeView[groupIndex];
+  const auto masterLevel = masterCell.level;
+  CellKey ix_master, iy_master, iz_master;
+  extractCellIndices(masterCell.key, ix_master, iy_master, iz_master);
+
+  CellKey ix, iy, iz, ix_min, iy_min, iz_min, ix_max, iy_max, iz_max, delta;
+  if (mFlatTreeView.size() == 0u) return;
+  CHECK2(mFlatTreeView[0].numMembers == 0u,
+         "TreeNeighbor root cell occupied!  Will miss neighbors... " << mFlatTreeView[0].numMembers);
+  const auto& root = mFlatTreeView[0];
+
+  constexpr size_t maxDaughters = Dimension::pownu(2u);
+  constexpr size_t maxStackSize = 1u + (maxDaughters - 1u)*num1dbits;
+  LevelKey ilevel;
+  size_t stackSize = 0u;
+  std::array<size_t, maxStackSize> candidateCells;
+  std::array<LevelKey, maxStackSize> candidateLevels;
+  CHECK(root.numDaughters <= maxDaughters);
+  for (auto daughterID = root.numDaughters; daughterID > 0u; --daughterID) {
+    candidateCells[stackSize] = mFlatTreeDaughtersIndicesView[root.daughterOffset + daughterID - 1u];
+    candidateLevels[stackSize] = 1u;
+    ++stackSize;
+  }
+
+  while (stackSize > 0u) {
+    --stackSize;
+    const auto cellIndex = candidateCells[stackSize];
+    ilevel = candidateLevels[stackSize];
+    CHECK(ilevel < num1dbits);
+    CHECK(cellIndex < mFlatTreeView.size());
+    const auto& cell = mFlatTreeView[cellIndex];
+    delta = (ilevel <= masterLevel ? 1U : (1U << (ilevel - masterLevel)));
+    ix = shiftKeyLevel(ix_master, masterLevel, ilevel);
+    iy = shiftKeyLevel(iy_master, masterLevel, ilevel);
+    iz = shiftKeyLevel(iz_master, masterLevel, ilevel);
+    ix_min = (ix > delta              ? ix - delta : 0U);
+    iy_min = (iy > delta              ? iy - delta : 0U);
+    iz_min = (iz > delta              ? iz - delta : 0U);
+    ix_max = ((max1dKey - ix) > delta ? ix + 2*delta - 1U : max1dKey);
+    iy_max = ((max1dKey - iy) > delta ? iy + 2*delta - 1U : max1dKey);
+    iz_max = ((max1dKey - iz) > delta ? iz + 2*delta - 1U : max1dKey);
+
+    if (keyInRange(cell.key, ix_min, iy_min, iz_min, ix_max, iy_max, iz_max)) {
+      for (auto memberID = 0u; memberID < cell.numMembers; ++memberID) {
+        visitor(mFlatTreeMembersView[cell.memberOffset + memberID]);
+      }
+      CHECK(cell.numDaughters <= maxDaughters);
+      CHECK(stackSize + cell.numDaughters <= maxStackSize);
+      CHECK(cell.numDaughters == 0u or ilevel + 1u < num1dbits);
+      for (auto daughterID = cell.numDaughters; daughterID > 0u; --daughterID) {
+        candidateCells[stackSize] = mFlatTreeDaughtersIndicesView[cell.daughterOffset + daughterID - 1u];
+        candidateLevels[stackSize] = ilevel + 1u;
+        ++stackSize;
+      }
+    }
+  }
+}
+
+//------------------------------------------------------------------------------
 // Find the minimum distance from a cell to a plane.
 //------------------------------------------------------------------------------
 template<typename Dimension>
