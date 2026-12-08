@@ -120,8 +120,7 @@ public:
   // returns by value since this information is not stored by ConnectivityMap.
   std::vector<std::vector<size_t>>
   connectivityIntersectionForNodes(const size_t nodeListi, const size_t i,
-                                   const size_t nodeListj, const size_t j,
-                                   const FieldListView<Dimension, Vector>& position) const;
+                                   const size_t nodeListj, const size_t j) const;
 
   // Compute the union of neighbors for a pair of nodes.  Note this method 
   // returns by value since this information is not stored by ConnectivityMap.

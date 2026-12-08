@@ -19,8 +19,10 @@
 #include "Utilities/Timer.hh"
 #include "Utilities/SpheralMessage.hh"
 #include "Threading/ViewManager.hh"
+#include "Threading/GPUUtils.hh"
 
 #include <ctime>
+#include <type_traits>
 
 namespace Spheral {
 
@@ -310,8 +312,7 @@ template<typename Dimension>
 std::vector<std::vector<size_t>>
 ConnectivityMap<Dimension>::
 connectivityIntersectionForNodes(const size_t nodeListi, const size_t i,
-                                 const size_t nodeListj, const size_t j,
-                                 const FieldListView<Dimension, Vector>& position) const {
+                                 const size_t nodeListj, const size_t j) const {
 
   // Pre-conditions.
   TIME_BEGIN("ConnectivityMap_computeIntersectionConnectivity");
@@ -323,11 +324,9 @@ connectivityIntersectionForNodes(const size_t nodeListi, const size_t i,
                                   domainDecompIndependent);
   const auto firstGhostNodei = nodeLists[nodeListi]->firstGhostNode();
   const auto firstGhostNodej = nodeLists[nodeListj]->firstGhostNode();
-  const bool usePosition = (position.numFields() == numNodeLists);
   REQUIRE(nodeListi < numNodeLists and
           nodeListj < numNodeLists);
   REQUIRE(ghostConnectivity or i < firstGhostNodei or j < firstGhostNodej);
-  REQUIRE(position.numFields() == numNodeLists or position.numFields() == 0);
 
   // Prepare the result.
   std::vector<std::vector<size_t>> result(numNodeLists);
@@ -339,11 +338,6 @@ connectivityIntersectionForNodes(const size_t nodeListi, const size_t i,
     CHECK(neighborsi.size() == numNodeLists);
     CHECK(neighborsj.size() == numNodeLists);
     std::vector<size_t> neighborsijk;
-    Vector posi, posj, b;
-    if (usePosition) {
-      posi = position(nodeListi, i);
-      posj = position(nodeListj, j);
-    }
     for (auto klist = 0u; klist < numNodeLists; ++klist) {
       neighborsijk.clear();
       if (domainDecompIndependent) {
@@ -356,12 +350,7 @@ connectivityIntersectionForNodes(const size_t nodeListi, const size_t i,
                               neighborsj[klist].begin(), neighborsj[klist].end(),
                               std::back_inserter(neighborsijk));
       }
-      if (usePosition) {
-        std::copy_if(neighborsijk.begin(), neighborsijk.end(), std::back_inserter(result[klist]),
-                     [&](auto k) { return (closestPointOnSegment(position(klist, k), posi, posj, b)); });
-      } else {
-        result[klist] = neighborsijk;
-      }
+      result[klist] = neighborsijk;
     }
   } else if (i < firstGhostNodei) {
     result = this->connectivityForNode(nodeListi, i);
@@ -741,83 +730,202 @@ computeConnectivityImpl(const NeighborType& neighbor) {
     }
   }
 
-  // Create a FieldList of flags to keep track of which nodes have been completed thus far.
-  auto flagNodeDone = views.fields(mDataBase.newGlobalFieldList(0));
-
   // Get the position and H fields.
   const auto position = views.fields(mDataBase.globalPosition());
   const auto H = views.fields(mDataBase.globalHfield());
 
-  // Prepare memory for our results
-  auto numNodePairs = mNodePairListPtr ? mNodePairListPtr->size() : mDataBase.numNodes() * mDataBase.maxNodesPerSmoothingScale() / 2;
-  std::vector<NodePairIdxType> nodePairs(numNodePairs);
-  std::vector<NodeID> masterList(Dimension::pownu(8u)), coarseNeighbors(Dimension::pownu(20u));
-  numNodePairs = 0u;
-  
-  // Walk the NodeLists
-  for (auto [iiNodeList, nptr]: enumerate(nodeLists)) {
+  // Prepare memory for our results.  Neighbor views which expose independent
+  // master groups can use them as parallel work units without materializing
+  // coarse-neighbor lists.  CPU-only callback adapters retain the original
+  // serial discovery loop.
+  std::vector<NodePairIdxType> nodePairs;
+  const auto neighborView = neighbor.view();
+  using NeighborViewType = std::remove_cvref_t<decltype(neighborView)>;
+  if constexpr (NeighborViewType::supportsMasterNeighborIteration) {
+    const auto work = views.fields(mDataBase.globalWork());
+    auto pairCapacity = std::max(size_t(1u),
+                                 mNodePairListPtr ?
+                                 mNodePairListPtr->size() :
+                                 size_t(mDataBase.numNodes() * mDataBase.maxNodesPerSmoothingScale() / 2.0));
+    bool outputFits = false;
+    bool recordWork = true;
 
-    // Iterate over the nodes in this NodeList, and look for any that are not done yet.
-    const auto nii = (ghostConnectivity ?
-                      nptr->numNodes() :
-                      nptr->numInternalNodes());
-    for (auto ii = 0u; ii < nii; ++ii) {
-      if (flagNodeDone(iiNodeList, ii) == 0) {
+    while (not outputFits) {
+      nodePairs.resize(pairCapacity);
+      std::vector<size_t> pairCountStorage(1u, 0u);
+      typename NeighborViewType::template ContainerView<NodePairIdxType> pairView;
+      typename NeighborViewType::template ContainerView<size_t> pairCountView;
+      GPUUtils::initMAView(pairView, nodePairs);
+      GPUUtils::initMAView(pairCountView, pairCountStorage);
+#ifndef SPHERAL_UNIFIED_MEMORY
+      pairView.registerTouch(chai::CPU);
+      pairCountView.registerTouch(chai::CPU);
+#endif
 
-        // Set the master nodes.
-        bool ok = false;
-        size_t numMaster, numCoarse;
-        while (not ok) {
-          std::tie(ok, numMaster, numCoarse) = neighbor.setMasterList(position(iiNodeList, ii),
-                                                                      H(iiNodeList, ii),
-                                                                      masterList,
-                                                                      coarseNeighbors,
-                                                                      ghostConnectivity);
-          if (not ok) {
-            if (masterList.size() < numMaster) masterList.resize(size_t(1.1*numMaster));
-            if (coarseNeighbors.size() < numCoarse) coarseNeighbors.resize(size_t(1.1*numCoarse));
-          }
-        }
-        CHECK(ok);
+      const auto numMasterGroups = neighborView.numMasterGroups();
+      RAJA::forall<EXEC_POLICY>(TRS_UINT(0u, numMasterGroups),
+      [=] SPHERAL_HOST_DEVICE (const size_t groupIndex) {
+        const auto numMembers = neighborView.numMasters(groupIndex);
+        if (numMembers == 0u) return;
 
-        // Iterate over the master nodes
-        for (auto imaster = 0u; imaster < numMaster; ++imaster) {
-          const auto [iNodeList, i] = masterList[imaster];
-          CHECK2(flagNodeDone(iNodeList, i) == 0, "(" << iNodeList << " " << i << ")");
+#ifndef SPHERAL_ENABLE_GPU
+        const auto start = Timing::currentTime();
+#endif
 
-          // Get the state for this node.
-          const auto& ri = position(iNodeList, i);
-          const auto& Hi = H(iNodeList, i);
-          auto&       worki = nodeLists[iNodeList]->work();
-          const auto start = Timing::currentTime();
+        neighborView.forEachMasterNeighbor(groupIndex,
+        [=] SPHERAL_HOST_DEVICE (const NodeID jnode) {
+          const auto jNodeList = jnode.first;
+          const auto j = jnode.second;
+          const auto& rj = position(jNodeList, j);
+          const auto& Hj = H(jNodeList, j);
+          const auto firstGhostNodej = neighborView.firstGhostNode(jNodeList);
 
-          // Check the coarse neighbors
-          for (auto icoarse = 0u; icoarse < numCoarse; ++icoarse) {
-            const auto [jNodeList, j] = coarseNeighbors[icoarse];
-            const auto firstGhostNodej = nodeLists[jNodeList]->firstGhostNode();
-            const auto& rj = position(jNodeList, j);
-            const auto& Hj = H(jNodeList, j);
-
-            // Compute the normalized distance between this pair.
-            const auto rij = ri - rj;
-            const auto eta2i = (Hi*rij).magnitude2();
-            const auto eta2j = (Hj*rij).magnitude2();
-
-            // If this pair is significant, add it to the list.
-            if (eta2i <= etaMax2 or eta2j <= etaMax2) {
-
-              // We don't include self-interactions.
-              if ((iNodeList != jNodeList or i != j) and
-                  calculatePairInteraction(iNodeList, i, jNodeList, j, firstGhostNodej)) nodePairs.push_back(NodePairIdxType(i, iNodeList, j, jNodeList));
+          for (auto imaster = 0u; imaster < numMembers; ++imaster) {
+            const auto inode = neighborView.master(groupIndex, imaster);
+            const auto iNodeList = inode.first;
+            const auto i = inode.second;
+            if (ghostConnectivity or i < neighborView.firstGhostNode(iNodeList)) {
+              const auto rij = position(iNodeList, i) - rj;
+              const auto eta2i = (H(iNodeList, i)*rij).magnitude2();
+              const auto eta2j = (Hj*rij).magnitude2();
+              const auto calculatePair = ((jNodeList > iNodeList) or
+                                          (jNodeList == iNodeList and j > i) or
+                                          (jNodeList < iNodeList and j >= firstGhostNodej));
+              if ((eta2i <= etaMax2 or eta2j <= etaMax2) and
+                  (iNodeList != jNodeList or i != j) and
+                  calculatePair) {
+                const auto pairIndex = RAJA::atomicAdd<RAJA::auto_atomic>(&pairCountView[0], size_t(1u));
+                if (pairIndex < pairView.size()) {
+                  pairView[pairIndex] = NodePairIdxType(i, iNodeList, j, jNodeList);
+                }
+              }
             }
           }
-        
-          // Flag this master node as done.
-          flagNodeDone(iNodeList, i) = 1;
-          worki(i) += Timing::difference(start, Timing::currentTime());
+        });
+
+#ifndef SPHERAL_ENABLE_GPU
+        if (recordWork) {
+          size_t numInternalMasters = 0u;
+          for (auto imaster = 0u; imaster < numMembers; ++imaster) {
+            const auto inode = neighborView.master(groupIndex, imaster);
+            if (ghostConnectivity or inode.second < neighborView.firstGhostNode(inode.first)) ++numInternalMasters;
+          }
+          if (numInternalMasters > 0u) {
+            const auto workPerMaster = Timing::difference(start, Timing::currentTime())/numInternalMasters;
+            for (auto imaster = 0u; imaster < numMembers; ++imaster) {
+              const auto inode = neighborView.master(groupIndex, imaster);
+              if (ghostConnectivity or inode.second < neighborView.firstGhostNode(inode.first)) {
+                work(inode.first, inode.second) += workPerMaster;
+              }
+            }
+          }
+        }
+#endif
+      });
+      GPU_ERROR_CHECK
+      GPUUtils::deviceSync();
+      GPUUtils::move(pairCountView, chai::CPU);
+      GPUUtils::move(pairView, chai::CPU);
+      GPUUtils::deviceSync();
+
+      const auto numNodePairs = pairCountStorage[0];
+      outputFits = numNodePairs <= pairCapacity;
+      GPUUtils::freeMAView(pairCountView);
+      GPUUtils::freeMAView(pairView);
+      if (outputFits) {
+        nodePairs.resize(numNodePairs);
+      } else {
+        pairCapacity = std::max(numNodePairs, size_t(1.1*pairCapacity));
+      }
+      recordWork = false;
+    }
+
+    // Verify that the master groups cover each requested node exactly once.
+    BEGIN_CONTRACT_SCOPE
+    auto flagNodeDone = mDataBase.newGlobalFieldList(0);
+    for (auto groupIndex = 0u; groupIndex < neighborView.numMasterGroups(); ++groupIndex) {
+      const auto numMembers = neighborView.numMasters(groupIndex);
+      for (auto imaster = 0u; imaster < numMembers; ++imaster) {
+        const auto inode = neighborView.master(groupIndex, imaster);
+        if (ghostConnectivity or inode.second < neighborView.firstGhostNode(inode.first)) {
+          CHECK2(flagNodeDone(inode.first, inode.second) == 0,
+                 "Duplicate master (" << inode.first << " " << inode.second << ")");
+          flagNodeDone(inode.first, inode.second) = 1;
         }
       }
     }
+    for (auto [iNodeList, nptr]: enumerate(nodeLists)) {
+      const auto n = ghostConnectivity ? nptr->numNodes() : nptr->numInternalNodes();
+      for (auto i = 0u; i < n; ++i) {
+        ENSURE2(flagNodeDone(iNodeList, i) == 1,
+                "Missed connnectivity for (" << iNodeList << " " << i << ")");
+      }
+    }
+    END_CONTRACT_SCOPE
+
+  } else {
+    auto flagNodeDone = views.fields(mDataBase.newGlobalFieldList(0));
+    std::vector<NodeID> masterList(Dimension::pownu(8u)), coarseNeighbors(Dimension::pownu(20u));
+    nodePairs.reserve(mNodePairListPtr ?
+                      mNodePairListPtr->size() :
+                      mDataBase.numNodes() * mDataBase.maxNodesPerSmoothingScale() / 2u);
+
+    // Walk the NodeLists.
+    for (auto [iiNodeList, nptr]: enumerate(nodeLists)) {
+      const auto nii = ghostConnectivity ? nptr->numNodes() : nptr->numInternalNodes();
+      for (auto ii = 0u; ii < nii; ++ii) {
+        if (flagNodeDone(iiNodeList, ii) == 0) {
+          bool ok = false;
+          size_t numMaster, numCoarse;
+          while (not ok) {
+            std::tie(ok, numMaster, numCoarse) = neighbor.setMasterList(position(iiNodeList, ii),
+                                                                        H(iiNodeList, ii),
+                                                                        masterList,
+                                                                        coarseNeighbors,
+                                                                        ghostConnectivity);
+            if (not ok) {
+              if (masterList.size() < numMaster) masterList.resize(size_t(1.1*numMaster));
+              if (coarseNeighbors.size() < numCoarse) coarseNeighbors.resize(size_t(1.1*numCoarse));
+            }
+          }
+          CHECK(ok);
+
+          for (auto imaster = 0u; imaster < numMaster; ++imaster) {
+            const auto [iNodeList, i] = masterList[imaster];
+            CHECK2(flagNodeDone(iNodeList, i) == 0, "(" << iNodeList << " " << i << ")");
+            const auto& ri = position(iNodeList, i);
+            const auto& Hi = H(iNodeList, i);
+            auto& worki = nodeLists[iNodeList]->work();
+            const auto start = Timing::currentTime();
+            for (auto icoarse = 0u; icoarse < numCoarse; ++icoarse) {
+              const auto [jNodeList, j] = coarseNeighbors[icoarse];
+              const auto firstGhostNodej = nodeLists[jNodeList]->firstGhostNode();
+              const auto rij = ri - position(jNodeList, j);
+              const auto eta2i = (Hi*rij).magnitude2();
+              const auto eta2j = (H(jNodeList, j)*rij).magnitude2();
+              if ((eta2i <= etaMax2 or eta2j <= etaMax2) and
+                  (iNodeList != jNodeList or i != j) and
+                  calculatePairInteraction(iNodeList, i, jNodeList, j, firstGhostNodej)) {
+                nodePairs.push_back(NodePairIdxType(i, iNodeList, j, jNodeList));
+              }
+            }
+            flagNodeDone(iNodeList, i) = 1;
+            worki(i) += Timing::difference(start, Timing::currentTime());
+          }
+        }
+      }
+    }
+
+    // Verify that serial master-list discovery covered each requested node.
+    BEGIN_CONTRACT_SCOPE
+    for (auto [iNodeList, nptr]: enumerate(nodeLists)) {
+      const auto n = ghostConnectivity ? nptr->numNodes() : nptr->numInternalNodes();
+      for (auto i = 0u; i < n; ++i) {
+        ENSURE2(flagNodeDone(iNodeList, i) == 1,
+                "Missed connnectivity for (" << iNodeList << " " << i << ")");
+      }
+    }
+    END_CONTRACT_SCOPE
   }
   mNodePairListPtr = std::make_shared<NodePairList>(std::move(nodePairs));
 
@@ -916,8 +1024,7 @@ computeConnectivityImpl(const NeighborType& neighbor) {
       for (auto k = 0u; k < npairs; ++k) {
         const auto& pair = pairs[k];
         intersection_private[pair] = this->connectivityIntersectionForNodes(pair.i_list, pair.i_node,
-                                                                            pair.j_list, pair.j_node,
-                                                                            position);
+                                                                            pair.j_list, pair.j_node);
       }
 #pragma omp critical
       {
@@ -941,17 +1048,6 @@ computeConnectivityImpl(const NeighborType& neighbor) {
 
   // Post conditions.
   BEGIN_CONTRACT_SCOPE
-  // Make sure that the correct number of nodes have been completed.
-  for (auto [iNodeList, nptr]: enumerate(nodeLists)) {
-    const auto n = (ghostConnectivity ? 
-                    nptr->numNodes() :
-                    nptr->numInternalNodes());
-    for (auto i = 0u; i < n; ++i) {
-      ENSURE2(flagNodeDone(iNodeList, i) == 1,
-              "Missed connnectivity for (" << iNodeList << " " << i << ")");
-    }
-  }
-
   // Make sure we're ready to be used.
   ENSURE(valid());
   END_CONTRACT_SCOPE
