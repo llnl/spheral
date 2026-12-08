@@ -73,8 +73,7 @@ common when (i,j) are ALSO neighbors.  Overlap connectivity may exist for
                                          nodeListi = "const size_t",
                                          i = "const size_t",
                                          nodeListj = "const size_t",
-                                         j = "const size_t",
-                                         position = ("const FieldList<%(Dimension)s, Vector>&", "FieldList<%(Dimension)s, Vector>()")):
+                                         j = "const size_t"):
         "Compute the common neighbors for a pair of nodes."
         return "std::vector<std::vector<size_t>>"
 
