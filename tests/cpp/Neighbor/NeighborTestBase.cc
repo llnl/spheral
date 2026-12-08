@@ -566,6 +566,48 @@ public:
   }
 
   //---------------------------------------------------------------------------
+  // Test computeConnectivity using an explicitly selected execution policy.
+  // Compare directly against an independent O(N^2) construction so the test
+  // does not derive its expected result from ConnectivityMap state.
+  //---------------------------------------------------------------------------
+  template<typename ExecPolicy>
+  void
+  testComputeConnectivityExecutionPolicy() {
+    const auto& nodeLists = dataBase->nodeListPtrs();
+    const auto numNodeLists = nodeLists.size();
+    const auto etaMax2 = kernelExtent*kernelExtent;
+
+    std::vector<NodePairIdxType> answer;
+    for (auto iNodeList = 0u; iNodeList < numNodeLists; ++iNodeList) {
+      const auto* inodeList = nodeLists[iNodeList];
+      for (auto i = 0u; i < inodeList->numInternalNodes(); ++i) {
+        const auto& ri = inodeList->positions()[i];
+        const auto& Hi = inodeList->Hfield()[i];
+        for (auto jNodeList = iNodeList; jNodeList < numNodeLists; ++jNodeList) {
+          const auto* jnodeList = nodeLists[jNodeList];
+          const auto jbegin = jNodeList == iNodeList ? i + 1u : 0u;
+          for (auto j = jbegin; j < jnodeList->numInternalNodes(); ++j) {
+            const auto rij = ri - jnodeList->positions()[j];
+            if ((Hi*rij).magnitude2() <= etaMax2 or
+                (jnodeList->Hfield()[j]*rij).magnitude2() <= etaMax2) {
+              answer.emplace_back(i, iNodeList, j, jNodeList);
+            }
+          }
+        }
+      }
+    }
+
+    ConnectivityMap<Dimension> connectivity(*dataBase, false, false, false);
+    connectivity.template rebuildForExecutionPolicy<ExecPolicy>(false, false, false);
+    std::vector<NodePairIdxType> result(connectivity.nodePairList().begin(),
+                                        connectivity.nodePairList().end());
+    std::sort(answer.begin(), answer.end());
+    std::sort(result.begin(), result.end());
+    ASSERT_EQ(result.size(), answer.size());
+    EXPECT_EQ(result, answer);
+  }
+
+  //---------------------------------------------------------------------------
   // Test ConnectivityMap overlap neighbors.
   //---------------------------------------------------------------------------
   void
@@ -753,6 +795,23 @@ public:
   }
 };
 
+// Run ConnectivityMap construction in every enabled execution space.  GPU
+// builds include both host policies and their CUDA/HIP device policy.
+TYPED_TEST_SUITE_P(ConnectivityMapTypedTest);
+template<typename T>
+class ConnectivityMapTypedTest: public NeighborRandom3d {};
+
+GPU_TYPED_TEST_P(ConnectivityMapTypedTest, ComputeConnectivity) {
+  gpu_this->template testComputeConnectivityExecutionPolicy<TypeParam>();
+}
+
+REGISTER_TYPED_TEST_SUITE_P(ConnectivityMapTypedTest,
+                            ComputeConnectivity);
+
+INSTANTIATE_TYPED_TEST_SUITE_P(ConnectivityMap,
+                               ConnectivityMapTypedTest,
+                               typename Spheral::Test<EXEC_TYPES>::Types, );
+
 // Run TreeNeighborView itself in every enabled execution space, including the
 // device policy in CUDA/HIP builds.
 TYPED_TEST_SUITE_P(TreeNeighborViewTypedTest);
@@ -885,6 +944,7 @@ int main(int argc, char* argv[]) {
   }
   argc = remaining;
   argv[argc] = nullptr;
+  Spheral::GPUUtils::initGPUs();
   ::testing::InitGoogleTest(&argc, argv);
   std::cout << "NeighborTestBase mode: " << (fullTest ? "full" : "default")
             << " (use --full for the original workload)\n";
