@@ -289,13 +289,16 @@ def main():
     # Create a Thicket of the other performance data
     #-----------------------------------------------
     do_thresh_test = False
+    cali_ref_files = []
     ref_loc = None
     if (args.perfdata2):
         if (not os.path.exists(args.perfdata2)):
             raise Exception(f"--perfdata2 location {args.perfdata2} does not exist")
+        cali_ref_files = get_caliper_files(args.perfdata2)
         ref_loc = args.perfdata2
     else:
         do_thresh_test = True
+        ref_loc = None
         if (args.ref):
             if (not os.path.exists(args.ref)):
                 raise Exception(f"--ref location {args.ref} does not exist")
@@ -321,24 +324,25 @@ def main():
             ref_loc = os.path.join(ref_files, machine_name, install_spec)
             if (not os.path.exists(ref_loc)):
                 raise Exception(f"Benchmark location {ref_loc} does not exists")
-
-    cali_ref_files = []
-    if (args.num_perf_tests):
-        # Get the top level directories
-        pdirs = glob.glob(os.path.join(ref_loc, "*"), recursive=False)
-        if (len(pdirs) == 0):
-            raise Exception(f"No data found at {ref_loc}")
-        if (not os.path.isdir(pdirs[0])):
-            raise Exception(f"{ref_loc} must contain directories to use --num-perf-tests")
-        cdirs = sorted(pdirs, key=lambda entry: os.path.getmtime(entry),
-                       reverse=True)[:args.num_perf_tests]
-        for cd in cdirs:
-            cali_ref_files.extend(glob.glob(os.path.join(cd, "**/*.cali"), recursive=True))
-    elif (args.max_months):
-        cali_ref_files = [cf for cf in cali_ref_files if compare_file_time(cf, args.max_months)]
+        if (args.num_perf_tests):
+            # Get the top level directories
+            pdirs = glob.glob(os.path.join(ref_loc, "*"), recursive=False)
+            if (len(pdirs) == 0):
+                raise Exception(f"No data found at {ref_loc}")
+            if (not os.path.isdir(pdirs[0])):
+                raise Exception(f"{ref_loc} must contain directories to use --num-perf-tests")
+            cdirs = sorted(pdirs, key=lambda entry: os.path.getmtime(entry),
+                           reverse=True)[:args.num_perf_tests]
+            for cd in cdirs:
+                cali_ref_files.extend(glob.glob(os.path.join(cd, "**/*.cali"), recursive=True))
+        else:
+            cali_ref_files = get_caliper_files(ref_loc)
+            if (args.max_months):
+                cali_ref_files = [cf for cf in cali_ref_files if compare_file_time(cf, args.max_months)]
 
     if (len(cali_ref_files) == 0):
-        raise Exception(f"No Caliper files foundat {ref_loc}")
+        raise Exception(f"No Caliper files found at {ref_loc}")
+    print(f"Found {len(cali_ref_files)} Caliper files at reference location")
     test_status = {}
     # Iterate over each test
     for test_key, ctest in cur_test_data.items():
