@@ -182,6 +182,7 @@ The general procedure to comparing performance regression tests is:
   Timing trees can be displayed using the ``--display`` flag.
   The script above computes the mean (:math:`\mu`) and standard deviation (:math:`\sigma`) of the inclusive average time per rank (``Avg time/rank``) timers for each test in the reference (or benchmark) data.
   By default, the statistics are gathered for data going back 3 months. This can be adjusted using the ``--max-months`` input if desired.
+  Alternatively, the ``--num-perf-tests`` can specify how many performance test runs to use. This assumes each benchmark run is in separate directories in the reference location.
   It computes a timing threshold using:
 
   .. math::

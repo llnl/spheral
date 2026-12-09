@@ -39,6 +39,10 @@ class TestParams:
         self.ncores = None
         self.gen_inp = None
         self.gen_ats_inp = None
+        if ("_" in self.test_name):
+            raise RuntimeError("Test names cannot have underscores")
+        if (any("_" in f for f in self.test_names())):
+            raise RuntimeError("Test variations cannot have underscores")
 
     def get_test_file(self, install_test_path):
         # Determine path to test files either tests/ or tests/spheral/tests
@@ -243,8 +247,6 @@ class EvalDerivs(TestParams):
         gpu_dict = dict(raja_test=True, np=1, nt=1, ngpu=1, nn=1)
         # Threaded test using RAJA SPH. Uses half of a node
         raja_cpu_dict = dict(raja_test=True, np=int(ncores/8), nt=2, nn=1)
-        # Non-threaded test using RAJA SPH. Uses a full node
-        raja_cpu2_dict = dict(raja_test=True, np=int(ncores/2), nt=1, nn=1)
         # Threaded non-RAJA test. Uses half of a node
         cpu_dict = dict(raja_test=False, np=int(ncores/8), nt=2, nn=1)
         super().__init__("EVALDERIV",
@@ -252,11 +254,9 @@ class EvalDerivs(TestParams):
                          {"SOLIDSPH60": PerfTest(test_inps="--nx 60 --solid True", ats_inps=cpu_dict),
                           "SOLIDSPHGPU60": PerfTest(test_inps="--nx 60 --solid True --raja True", ats_inps=gpu_dict),
                           "SOLIDSPHRAJA60": PerfTest(test_inps="--nx 60 --solid True --raja True", ats_inps=raja_cpu_dict),
-                          "SOLIDSPHRAJA60_FULLNODE": PerfTest(test_inps="--nx 60 --solid True --raja True", ats_inps=raja_cpu2_dict),
                           "SOLIDSPH80": PerfTest(test_inps="--nx 80 --solid True", ats_inps=cpu_dict),
                           "SOLIDSPHGPU80": PerfTest(test_inps="--nx 80 --solid True --raja True", ats_inps=gpu_dict),
-                          "SOLIDSPHRAJA80": PerfTest(test_inps="--nx 80 --solid True --raja True", ats_inps=raja_cpu_dict),
-                          "SOLIDSPHRAJA80_FULLNODE": PerfTest(test_inps="--nx 80 --solid True --raja True", ats_inps=raja_cpu2_dict)})
+                          "SOLIDSPHRAJA80": PerfTest(test_inps="--nx 80 --solid True --raja True", ats_inps=raja_cpu_dict)})
 
     def set_gen_inputs(self):
         steps = 5
