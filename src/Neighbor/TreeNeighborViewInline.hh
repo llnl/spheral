@@ -209,12 +209,16 @@ firstGhostNode(const size_t nodeListIndex) const {
 // depth-first stack.
 //------------------------------------------------------------------------------
 template<typename Dimension>
-template<typename Visitor>
+template<typename PositionView, typename HView, typename Visitor>
 SPHERAL_HOST_DEVICE
 inline
 void
 TreeNeighborView<Dimension>::
-forEachMasterNeighbor(const size_t groupIndex, Visitor&& visitor) const {
+forEachMasterNeighbor(const size_t groupIndex,
+                      const PositionView& /*position*/,
+                      const HView& /*H*/,
+                      const bool /*ghostConnectivity*/,
+                      Visitor&& visitor) const {
   REQUIRE(groupIndex < mFlatTreeView.size());
   const auto& masterCell = mFlatTreeView[groupIndex];
   const auto masterLevel = masterCell.level;

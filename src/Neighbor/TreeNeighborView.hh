@@ -36,7 +36,6 @@ public:
   using BaseType = NeighborView<Dimension, TreeNeighborView<Dimension>>;
   using NodeID = typename BaseType::NodeID;
   template<typename T> using ContainerView = typename BaseType::template ContainerView<T>;
-  static constexpr bool supportsMasterNeighborIteration = true;
 
   // Data types we use to build the internal tree structure.
   using LevelKey = uint32_t;
@@ -118,8 +117,12 @@ public:
   SPHERAL_HOST_DEVICE size_t numMasters(const size_t groupIndex) const;
   SPHERAL_HOST_DEVICE NodeID master(const size_t groupIndex, const size_t masterIndex) const;
   SPHERAL_HOST_DEVICE size_t firstGhostNode(const size_t nodeListIndex) const;
-  template<typename Visitor>
-  SPHERAL_HOST_DEVICE void forEachMasterNeighbor(const size_t groupIndex, Visitor&& visitor) const;
+  template<typename PositionView, typename HView, typename Visitor>
+  SPHERAL_HOST_DEVICE void forEachMasterNeighbor(const size_t groupIndex,
+                                                 const PositionView& position,
+                                                 const HView& H,
+                                                 const bool ghostConnectivity,
+                                                 Visitor&& visitor) const;
 
   // For our parallel algorithm it is useful to be able to set the master/coarse
   // information based on the given (level, cell).

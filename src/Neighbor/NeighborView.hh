@@ -35,10 +35,7 @@ public:
   using Tensor = typename Dimension::Tensor;
   using SymTensor = typename Dimension::SymTensor;
   using NodeID = std::pair<size_t, size_t>;  // (NodeList ID, node ID)
-
-  // Descendants which provide immutable, independently walkable master groups
-  // can opt into the generic parallel connectivity algorithm.
-  static constexpr bool supportsMasterNeighborIteration = false;
+  static constexpr bool parallelMasterNeighborIteration = true;
 
 #ifdef SPHERAL_UNIFIED_MEMORY
   template<typename T> using ContainerView = std::span<T>;
@@ -58,24 +55,41 @@ public:
   SPHERAL_HOST_DEVICE NeighborSearchType neighborSearchType()                    const { return mSearchType; }
   SPHERAL_HOST_DEVICE Scalar kernelExtent()                                      const { return mKernelExtent; }
 
-  // Enumerate independent master groups and visit their coarse neighbors.
-  // Device-capable descendants override supportsMasterNeighborIteration and
-  // provide these methods without materializing a coarse-neighbor list.
+  // By default each point is an independent singleton master group.  Neighbor
+  // implementations can override these methods to expose larger natural
+  // groups.  Descendants are required to provide forEachMasterNeighbor.
   SPHERAL_HOST_DEVICE size_t numMasterGroups() const {
-    return asDescendant()->numMasterGroups();
+    return mNodeExtentView.numElements();
   }
   SPHERAL_HOST_DEVICE size_t numMasters(const size_t groupIndex) const {
-    return asDescendant()->numMasters(groupIndex);
+    REQUIRE(groupIndex < numMasterGroups());
+    return 1u;
   }
   SPHERAL_HOST_DEVICE NodeID master(const size_t groupIndex, const size_t masterIndex) const {
-    return asDescendant()->master(groupIndex, masterIndex);
+    REQUIRE(masterIndex == 0u);
+    for (auto nodeListIndex = 0u; nodeListIndex < mNodeExtentView.numFields(); ++nodeListIndex) {
+      const auto numNodes = mNodeExtentView[nodeListIndex].numElements();
+      if (groupIndex < numNodes) return NodeID(nodeListIndex, groupIndex);
+      groupIndex -= numNodes;
+    }
+    VERIFY2(false, "Master group index out of range: " << groupIndex);
+    return NodeID();
   }
   SPHERAL_HOST_DEVICE size_t firstGhostNode(const size_t nodeListIndex) const {
-    return asDescendant()->firstGhostNode(nodeListIndex);
+    REQUIRE(nodeListIndex < mNodeExtentView.numFields());
+    return mNodeExtentView[nodeListIndex].numInternalElements();
   }
-  template<typename Visitor>
-  SPHERAL_HOST_DEVICE void forEachMasterNeighbor(const size_t groupIndex, Visitor&& visitor) const {
-    asDescendant()->forEachMasterNeighbor(groupIndex, std::forward<Visitor>(visitor));
+  template<typename PositionView, typename HView, typename Visitor>
+  SPHERAL_HOST_DEVICE void forEachMasterNeighbor(const size_t groupIndex,
+                                                 const PositionView& position,
+                                                 const HView& H,
+                                                 const bool ghostConnectivity,
+                                                 Visitor&& visitor) const {
+    asDescendant()->forEachMasterNeighbor(groupIndex,
+                                          position,
+                                          H,
+                                          ghostConnectivity,
+                                          std::forward<Visitor>(visitor));
   }
 
   // Force the node extent field to be computed.
