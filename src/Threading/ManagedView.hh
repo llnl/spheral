@@ -1,5 +1,5 @@
 //---------------------------------Spheral++----------------------------------//
-// ManagedView -- wrap a View type and provide forwards for move and touch
+// ManagedView -- wrap a View type and provide lifecycle forwards
 //
 // Created by JMO, Mon Jul 20 13:45:32 PDT 2026
 //----------------------------------------------------------------------------//
@@ -29,8 +29,21 @@ public:
 
   // These methods only make sense when we're using the ManagedArray, but
   // are why we have this class so we can call them virtually
-  virtual void move(chai::ExecutionSpace space)  { mView.move(space); }
-  virtual void touch(chai::ExecutionSpace space) { mView.touch(space); }
+  void move(chai::ExecutionSpace space) override {
+    if constexpr (requires { mView.move(space); }) mView.move(space);
+  }
+
+  void touch(chai::ExecutionSpace space) override {
+    if constexpr (requires { mView.touch(space); }) {
+      mView.touch(space);
+    } else if constexpr (requires { mView.registerTouch(space); }) {
+      mView.registerTouch(space);
+    }
+  }
+
+  void free() override {
+    if constexpr (requires { mView.free(); }) mView.free();
+  }
 
 private:
   //--------------------------- Private Interface ---------------------------//

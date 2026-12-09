@@ -1,6 +1,5 @@
 //---------------------------------Spheral++----------------------------------//
-// ManagedViewBase -- provide a handle with virtual methods View classes can
-// use to be managed by the ViewManager.
+// ManagedViewBase -- provide lifecycle methods ViewManager can apply to views.
 //
 // Created by JMO, Mon Jul  6 08:54:21 PDT 2026
 //----------------------------------------------------------------------------//
@@ -32,6 +31,7 @@ public:
   // are why we have this class so we can call them virtually
   virtual void move(chai::ExecutionSpace space) = 0;
   virtual void touch(chai::ExecutionSpace space) = 0;
+  virtual void free() = 0;
 };
 
 } // namespace Spheral

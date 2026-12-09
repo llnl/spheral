@@ -79,7 +79,21 @@ ViewManager<Dimension>::fields(const KeyType& key,
 }
 
 //------------------------------------------------------------------------------
-// Manage a FieldList returned by value, such as one of the DataBase FieldList
+// Manage a persistent FieldList without copying its Fields, so writes through
+// the view update the original FieldList.
+//------------------------------------------------------------------------------
+template<typename Dimension>
+template<typename Value>
+inline
+FieldListView<Dimension, Value>
+ViewManager<Dimension>::refFields(FieldList<Dimension, Value>& fieldList) {
+  auto result = fieldList.view();
+  this->enroll(result);
+  return result;
+}
+
+//------------------------------------------------------------------------------
+// Manage a const or temporary FieldList, such as one of the DataBase FieldList
 // accessors.  ManagedFieldList owns the outer FieldList metadata aliased by the
 // returned FieldListView and forwards move/touch recursively.
 //------------------------------------------------------------------------------
@@ -131,6 +145,18 @@ void
 ViewManager<Dimension>::touch(chai::ExecutionSpace space) {
   for (auto& vptr: mViewPtrs) {
     vptr->touch(space);
+  }
+}
+
+//------------------------------------------------------------------------------
+// Free storage owned by managed views which support explicit deallocation.
+//------------------------------------------------------------------------------
+template<typename Dimension>
+inline
+void
+ViewManager<Dimension>::free() {
+  for (auto& vptr: mViewPtrs) {
+    vptr->free();
   }
 }
 

@@ -32,6 +32,7 @@ public:
 
   void move(chai::ExecutionSpace space) override  { mView.move(space); }
   void touch(chai::ExecutionSpace space) override { mView.touch(space); }
+  void free() override                            { }
 
 private:
   // Declaration order is intentional: destruction releases mView before the

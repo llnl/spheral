@@ -42,16 +42,21 @@ public:
                                                                   const Value& dummy,
                                                                   bool allowNone = false);
 
-  // Manage a FieldList returned by value, such as DataBase::globalPosition().
+  // Manage a persistent FieldList without copying its Fields.  The caller must
+  // ensure the FieldList outlives this manager.
+  template<typename Value> FieldListView<Dimension, Value> refFields(FieldList<Dimension, Value>& fieldList);
+
+  // Manage a const or temporary FieldList, such as DataBase::globalPosition().
   // The manager retains an owning FieldList for the lifetime of the view.
   template<typename Value> FieldListView<Dimension, Value> fields(const FieldList<Dimension, Value>& fieldList);
 
   // Get an arbitrary type from the StateBase
   template<typename Value, typename View = typename Value::ViewType> View get(const KeyType& key);
 
-  // Generic methods we can call on all stored View types
+  // Generic lifecycle methods for all stored View types
   void move(chai::ExecutionSpace space);
   void touch(chai::ExecutionSpace space);
+  void free();
 
   // No copying or assignment
   ViewManager(const ViewManager&) = delete;
