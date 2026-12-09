@@ -101,7 +101,8 @@ def compare_time(cfile, num_of_months):
 
 def get_latest_files(cdir, test_name, num_of_months):
     all_files = glob.glob(os.path.join(cdir, f"{test_name}*.cali"))
-    cali_files = [cf for cf in all_files if compare_time(cf, num_of_months)]
+    test_files = [f for f in all_files if os.path.basename(f).split("_")[0] == test_name]
+    cali_files = [cf for cf in test_files if compare_time(cf, num_of_months)]
     return cali_files
 
 def split_test_name(test_name, test_base_names):
@@ -196,7 +197,7 @@ def main():
     parser.add_argument("--local-run-dir", default=None)
     parser.add_argument("--threads", default=None, type=int)
     parser.add_argument("--pkg-name", type=str, help="Either Spheral or LLNLSpheral")
-    parser.add_argument("--test", action="store_true")
+    parser.add_argument("--test", default=None, type=str, help="Only plot certain base tests")
     args = parser.parse_args()
     cur_dir = os.getcwd()
     doc_dir = os.path.join(cur_dir, args.doc_dir)
@@ -210,9 +211,17 @@ def main():
     if (args.pkg_name == "LLNLSpheral"):
         import llnl_perf_tests
     test_names = pt.get_all_test_names()
-    if (args.test):
-        test_names = [test_names[0]]
     test_bases = pt.get_test_bases()
+    if (args.test):
+        # Check if explicit test variation is provided
+        if (args.test in test_names):
+            test_names = [args.test]
+            test_bases = [t for t in test_bases if t in args.test]
+        elif (args.test in test_bases):
+            test_bases = [args.test]
+            test_names = [f for f in test_names if any(k in f for k in test_bases)]
+        else:
+            raise RuntimeError(f"{args.test} not found in base test list")
     # Benchmark directory is organized as /machine/spec/run_dates/*.cali
     # Each set of caliper files contain a single spec
     mac_dirs = glob.glob(os.path.join(args.bench, "*"))

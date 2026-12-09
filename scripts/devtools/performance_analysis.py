@@ -172,7 +172,7 @@ def filter_tests(cmdata, refdata):
     return refdata.filter_metadata(lambda x: match_metadata(x, test_dict))
 
 def compare_file_time(cfile, num_of_months):
-    tdelta = (time.time() - os.path.getmtime(cfile))/ (60*60*24)
+    tdelta = (time.time() - os.path.getmtime(cfile))/(60*60*24)
     if (tdelta < 30*num_of_months):
         return True
     return False
@@ -245,9 +245,13 @@ def main():
                         help="If comparing a specific test, default is compare all.")
     parser.add_argument("--display", action="store_true",
                         help="Display a tree for timers that failed.")
-    parser.add_argument("--max-months", type=int, default=3,
+    group3 = parser.add_mutually_exclusive_group()
+    group3.add_argument("--max-months", type=int, default=3,
                         help="Maximum number of months to use when retrieving "+\
-                        "historical timing data")
+                        "historical timing data.")
+    group3.add_argument("--num-perf-tests", type=int, default=None,
+                        help="Specify the number of historical benchmark tests "+\
+                        "to include when retrieving historical timing data.")
     args = parser.parse_args()
 
     # Create a Thicket of the current performance data
@@ -285,16 +289,20 @@ def main():
     # Create a Thicket of the other performance data
     #-----------------------------------------------
     do_thresh_test = False
+    cali_ref_files = []
+    ref_loc = None
     if (args.perfdata2):
         if (not os.path.exists(args.perfdata2)):
             raise Exception(f"--perfdata2 location {args.perfdata2} does not exist")
         cali_ref_files = get_caliper_files(args.perfdata2)
+        ref_loc = args.perfdata2
     else:
         do_thresh_test = True
+        ref_loc = None
         if (args.ref):
             if (not os.path.exists(args.ref)):
                 raise Exception(f"--ref location {args.ref} does not exist")
-            cali_ref_files = get_caliper_files(args.ref)
+            ref_loc = args.ref
         else:
             # If no ref or benchmark_dir is provided, see if atsr.py found one
             ref_files = benchmarks
@@ -316,13 +324,25 @@ def main():
             ref_loc = os.path.join(ref_files, machine_name, install_spec)
             if (not os.path.exists(ref_loc)):
                 raise Exception(f"Benchmark location {ref_loc} does not exists")
-            cali_ref_files = glob.glob(os.path.join(ref_loc, "**/*.cali"), recursive=True)
+        if (args.num_perf_tests):
+            # Get the top level directories
+            pdirs = glob.glob(os.path.join(ref_loc, "*"), recursive=False)
+            if (len(pdirs) == 0):
+                raise Exception(f"No data found at {ref_loc}")
+            if (not os.path.isdir(pdirs[0])):
+                raise Exception(f"{ref_loc} must contain directories to use --num-perf-tests")
+            cdirs = sorted(pdirs, key=lambda entry: os.path.getmtime(entry),
+                           reverse=True)[:args.num_perf_tests]
+            for cd in cdirs:
+                cali_ref_files.extend(glob.glob(os.path.join(cd, "**/*.cali"), recursive=True))
+        else:
+            cali_ref_files = get_caliper_files(ref_loc)
+            if (args.max_months):
+                cali_ref_files = [cf for cf in cali_ref_files if compare_file_time(cf, args.max_months)]
 
     if (len(cali_ref_files) == 0):
-        raise Exception(f"No Caliper files found in {cali_ref_files}")
-    if (args.max_months):
-        cali_ref_files = [cf for cf in cali_ref_files if compare_file_time(cf, args.max_months)]
-
+        raise Exception(f"No Caliper files found at {ref_loc}")
+    print(f"Found {len(cali_ref_files)} Caliper files at reference location")
     test_status = {}
     # Iterate over each test
     for test_key, ctest in cur_test_data.items():
@@ -396,8 +416,7 @@ def main():
     failed_tests = []
     for test_name, val in test_status.items():
         if ("SKIPPED" in val[0]):
-            diff_str = " ".join(str(x) for x in val[1])
-            print(f"{test_name}: SKIPPED, Differences found in: {diff_str}")
+            print(f"{test_name}: SKIPPED, Differences found in: {val[1]}")
         elif (do_thresh_test):
             ctime = val[1]
             rtime = val[2]
