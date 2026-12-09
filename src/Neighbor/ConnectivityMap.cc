@@ -894,11 +894,19 @@ computeConnectivityImpl(const NeighborType& neighbor) {
     std::sort(mNodePairListPtr->begin(), mNodePairListPtr->end());
   }
 
-  // Build the number of neighbors per point
-  for (const auto& p: *mNodePairListPtr) {
-    ++mNumNeighbors(p.i_list, p.i_node);
-    ++mNumNeighbors(p.j_list, p.j_node);
-  }
+  // Build the number of neighbors per point.  Multiple pairs can share either
+  // endpoint, so these increments must be atomic for parallel policies.
+  auto numNeighbors = views.fields(mNumNeighbors);
+  const auto pairs = mNodePairListPtr->view();
+  RAJA::forall<ExecutionPolicy>(TRS_UINT(0u, pairs.size()),
+  [=] SPHERAL_HOST_DEVICE (const size_t pairIndex) {
+    const auto& pair = pairs[pairIndex];
+    RAJA::atomicAdd<RAJA::auto_atomic>(&numNeighbors(pair.i_list, pair.i_node), size_t(1u));
+    RAJA::atomicAdd<RAJA::auto_atomic>(&numNeighbors(pair.j_list, pair.j_node), size_t(1u));
+  });
+  GPU_ERROR_CHECK
+  GPUUtils::deviceSync();
+  numNeighbors.move(chai::CPU);
 
   // Overlap  and intersection connectivity are based on the per-point neighbors, so build that if necessary
   if (mBuildOverlapConnectivity or mBuildIntersectionConnectivity) buildPerPointConnectivity();
