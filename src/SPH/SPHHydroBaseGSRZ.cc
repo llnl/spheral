@@ -267,23 +267,12 @@ evaluateDerivatives(const Dim<2>::Scalar /*time*/,
     }
   }
 
-  // Start our big loop over all FluidNodeLists.
-  size_t nodeListi = 0;
-  for (DataBase<Dimension>::ConstFluidNodeListIterator itr = dataBase.fluidNodeListBegin();
-       itr != dataBase.fluidNodeListEnd();
-       ++itr, ++nodeListi) {
-    const NodeList<Dimension>& nodeList = **itr;
-    const int firstGhostNodei = nodeList.firstGhostNode();
-    const Scalar hmin = nodeList.hmin();
-    const Scalar hmax = nodeList.hmax();
-    const Scalar hminratio = nodeList.hminratio();
-    const Scalar nPerh = nodeList.nodesPerSmoothingScale();
-
-    // Iterate over the internal nodes in this NodeList.
-    for (ConnectivityMap<Dimension>::const_iterator iItr = connectivityMap.begin(nodeListi);
-         iItr != connectivityMap.end(nodeListi);
-         ++iItr) {
-      const int i = *iItr;
+  // Accumulate pair contributions directly from the NodePairList.
+  for (const auto& nodePair: connectivityMap.nodePairList()) {
+      const auto nodeListi = nodePair.i_list;
+      const auto i = nodePair.i_node;
+      const auto nodeListj = nodePair.j_list;
+      const auto j = nodePair.j_node;
 
       // RZ correction factors for node i.
       const Vector& posi = position(nodeListi, i);
@@ -298,7 +287,6 @@ evaluateDerivatives(const Dim<2>::Scalar /*time*/,
       gradf1i *= hrInvi;
       gradf2i *= hrInvi;
       const Scalar circi = 2.0*M_PI*ri;
-      const Scalar circInvi = safeInvVar(circi);
       const Scalar rhoi = f1i*massDensity(nodeListi, i);
       const Scalar rhoRZi = rhoi*circi;
 
@@ -315,16 +303,12 @@ evaluateDerivatives(const Dim<2>::Scalar /*time*/,
 
       Scalar& rhoSumi = rhoSum(nodeListi, i);
       Scalar& normi = normalization(nodeListi, i);
-      Vector& DxDti = DxDt(nodeListi, i);
-      Scalar& DrhoDti = DrhoDt(nodeListi, i);
       Vector& DvDti = DvDt(nodeListi, i);
       Scalar& DepsDti = DepsDt(nodeListi, i);
       Tensor& DvDxi = DvDx(nodeListi, i);
       Tensor& localDvDxi = localDvDx(nodeListi, i);
       Tensor& Mi = M(nodeListi, i);
       Tensor& localMi = localM(nodeListi, i);
-      SymTensor& DHDti = DHDt(nodeListi, i);
-      SymTensor& Hideali = Hideal(nodeListi, i);
       Scalar& maxViscousPressurei = maxViscousPressure(nodeListi, i);
       Scalar& effViscousPressurei = effViscousPressure(nodeListi, i);
       Scalar& viscousWorki = viscousWork(nodeListi, i);
@@ -334,32 +318,7 @@ evaluateDerivatives(const Dim<2>::Scalar /*time*/,
       Scalar& weightedNeighborSumi = weightedNeighborSum(nodeListi, i);
       SymTensor& massSecondMomenti = massSecondMoment(nodeListi, i);
 
-      // Get the connectivity info for this node.
-      const vector< vector<int> >& fullConnectivity = connectivityMap.connectivityForNode(&nodeList, i);
-
-      // Iterate over the NodeLists.
-      for (size_t nodeListj = 0; nodeListj != numNodeLists; ++nodeListj) {
-
-        // Connectivity of this node with this NodeList.  We only need to proceed if
-        // there are some nodes in this list.
-        const vector<int>& connectivity = fullConnectivity[nodeListj];
-        if (connectivity.size() > 0) {
-          const double fweightij = 1.0; // (nodeListi == nodeListj ? 1.0 : 0.2);
-          const int firstGhostNodej = nodeLists[nodeListj]->firstGhostNode();
-
-          // Loop over the neighbors.
-#if defined __INTEL_COMPILER
-#pragma vector always
-#endif
-          for (vector<int>::const_iterator jItr = connectivity.begin();
-               jItr != connectivity.end();
-               ++jItr) {
-            const int j = *jItr;
-
-            // Only proceed if this node pair has not been calculated yet.
-            if (connectivityMap.calculatePairInteraction(nodeListi, i, 
-                                                         nodeListj, j,
-                                                         firstGhostNodej)) {
+      const double fweightij = 1.0; // (nodeListi == nodeListj ? 1.0 : 0.2);
 
               // RZ correction factors for node j.
               const Vector& posj = position(nodeListj, j);
@@ -510,10 +469,64 @@ evaluateDerivatives(const Dim<2>::Scalar /*time*/,
                 localMi -= mj*xij.dyad(gradWi);
                 localMj -= mi*xij.dyad(gradWj);
               }
-            }
-          }
-        }
-      }
+  }
+
+  // Finalize each point after all pair contributions have been accumulated.
+  size_t nodeListi = 0;
+  for (DataBase<Dimension>::ConstFluidNodeListIterator itr = dataBase.fluidNodeListBegin();
+       itr != dataBase.fluidNodeListEnd();
+       ++itr, ++nodeListi) {
+    const NodeList<Dimension>& nodeList = **itr;
+    const int firstGhostNodei = nodeList.firstGhostNode();
+    const Scalar hmin = nodeList.hmin();
+    const Scalar hmax = nodeList.hmax();
+    const Scalar hminratio = nodeList.hminratio();
+    const Scalar nPerh = nodeList.nodesPerSmoothingScale();
+
+    for (ConnectivityMap<Dimension>::const_iterator iItr = connectivityMap.begin(nodeListi);
+         iItr != connectivityMap.end(nodeListi);
+         ++iItr) {
+      const int i = *iItr;
+
+      const Vector& posi = position(nodeListi, i);
+      const SymTensor& Hi = H(nodeListi, i);
+      const Scalar ri = abs(posi.y());
+      const Scalar zetai = abs((Hi*posi).y());
+      const Scalar hrInvi = zetai*safeInvVar(ri);
+      Scalar f1i, f2i, gradf1i, gradf2i;
+      W.f1Andf2(zetai, f1i, f2i, gradf1i, gradf2i);
+      gradf1i *= hrInvi;
+      gradf2i *= hrInvi;
+      const Scalar circi = 2.0*M_PI*ri;
+      const Scalar circInvi = safeInvVar(circi);
+      const Scalar rhoi = f1i*massDensity(nodeListi, i);
+      const Scalar rhoRZi = rhoi*circi;
+
+      const Scalar mi = mass(nodeListi, i);
+      const Vector& vi = velocity(nodeListi, i);
+      const Scalar vri = vi.y();
+      const Scalar Pi = f1i*pressure(nodeListi, i);
+      const Scalar Hdeti = Hi.Determinant();
+      CHECK(rhoi > 0.0);
+      CHECK(Hdeti > 0.0);
+
+      Scalar& rhoSumi = rhoSum(nodeListi, i);
+      Scalar& normi = normalization(nodeListi, i);
+      Vector& DxDti = DxDt(nodeListi, i);
+      Scalar& DrhoDti = DrhoDt(nodeListi, i);
+      Vector& DvDti = DvDt(nodeListi, i);
+      Scalar& DepsDti = DepsDt(nodeListi, i);
+      Tensor& DvDxi = DvDx(nodeListi, i);
+      Tensor& localDvDxi = localDvDx(nodeListi, i);
+      Tensor& Mi = M(nodeListi, i);
+      Tensor& localMi = localM(nodeListi, i);
+      SymTensor& DHDti = DHDt(nodeListi, i);
+      SymTensor& Hideali = Hideal(nodeListi, i);
+      vector<Vector>& pairAccelerationsi = pairAccelerations(nodeListi, i);
+      Scalar& XSPHWeightSumi = XSPHWeightSum(nodeListi, i);
+      Vector& XSPHDeltaVi = XSPHDeltaV(nodeListi, i);
+      Scalar& weightedNeighborSumi = weightedNeighborSum(nodeListi, i);
+      SymTensor& massSecondMomenti = massSecondMoment(nodeListi, i);
       const size_t numNeighborsi = connectivityMap.numNeighborsForNode(&nodeList, i);
       CONTRACT_VAR(firstGhostNodei);
       CHECK(not mCompatibleEnergyEvolution or NodeListRegistrar<Dimension>::instance().domainDecompositionIndependent() or

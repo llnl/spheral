@@ -11,6 +11,7 @@
 #include "Utilities/KeyTraits.hh"
 #include "Utilities/NodeCoupling.hh"
 #include "Field/FieldList.hh"
+#include "Neighbor/ConnectivityForNodeView.hh"
 #include "Neighbor/NodePairList.hh"
 #include "Neighbor/NeighborVariant.hh"
 
@@ -91,12 +92,12 @@ public:
 
   //............................................................................
   // Get the set of neighbors for the given (internal!) node in the given NodeList.
-  const std::vector<std::vector<size_t>>&
+  ConnectivityForNodeView
   connectivityForNode(const NodeList<Dimension>* nodeListPtr,
                       const size_t nodeID) const;
 
   // Same as above, just referencing the NodeList by an integer index.
-  const std::vector<std::vector<size_t>>&
+  ConnectivityForNodeView
   connectivityForNode(const size_t nodeListID,
                       const size_t nodeID) const;
 
@@ -190,17 +191,19 @@ private:
   // Are we building ghost and/or overlap connectivity?
   bool mBuildGhostConnectivity, mBuildOverlapConnectivity, mBuildIntersectionConnectivity;
 
-  // The full connectivity map.  This might be quite large!
-  // [offset[NodeList] + nodeID] [NodeListID] [neighborIndex]
+  // The full connectivity map in compressed sparse row form.  Each row is a
+  // (point, neighbor NodeList) bucket and stores node indices in
+  // mConnectivityNeighbors[mConnectivityBucketOffsets[row]:...].
   // Note this is only built as needed, we assume only the NodePairList by default
-  using ConnectivityStorageType = std::vector<std::vector<std::vector<size_t>>>;
   std::vector<size_t> mOffsets;
-  ConnectivityStorageType mConnectivity;
+  std::vector<size_t> mConnectivityBucketOffsets;
+  std::vector<size_t> mConnectivityNeighbors;
 
   // List of Node connection pairs.
   std::shared_ptr<NodePairList> mNodePairListPtr;
 
   // Same for overlap connectivity.
+  using ConnectivityStorageType = std::vector<std::vector<std::vector<size_t>>>;
   ConnectivityStorageType mOverlapConnectivity;
 
   // The set of node indices per Nodelist in order for traversal.
@@ -225,7 +228,12 @@ private:
   template<typename ExecutionPolicy> void computeConnectivity();
   template<typename ExecutionPolicy, typename NeighborType>
   void computeConnectivityImpl(const NeighborType& neighbor);
+  template<typename ExecutionPolicy> void buildPerPointConnectivity();
   void buildPerPointConnectivity();
+
+  bool connectivityBuilt() const { return not mConnectivityBucketOffsets.empty(); }
+  size_t numConnectivityPoints() const;
+  ConnectivityForNodeView connectivityForPoint(size_t pointIndex) const;
 };
 
 }

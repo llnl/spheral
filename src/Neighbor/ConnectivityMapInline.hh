@@ -11,11 +11,11 @@ namespace Spheral {
 //------------------------------------------------------------------------------
 template<typename Dimension>
 inline
-const std::vector<std::vector<size_t>>&
+ConnectivityForNodeView
 ConnectivityMap<Dimension>::
 connectivityForNode(const NodeList<Dimension>* nodeListPtr,
                     const size_t nodeID) const {
-  if (mConnectivity.empty()) const_cast<ConnectivityMap<Dimension>*>(this)->buildPerPointConnectivity();
+  if (not connectivityBuilt()) const_cast<ConnectivityMap<Dimension>*>(this)->buildPerPointConnectivity();
   const bool ghostValid = (mBuildGhostConnectivity or
                            mBuildOverlapConnectivity or
                            NodeListRegistrar<Dimension>::instance().domainDecompositionIndependent());
@@ -24,8 +24,8 @@ connectivityForNode(const NodeList<Dimension>* nodeListPtr,
           (ghostValid and nodeID < nodeListPtr->numNodes()));
   const auto nodeListID = mDataBase.nodeListIndex(nodeListPtr);
   REQUIRE(nodeListID < mDataBase.numNodeLists() and nodeListID < mOffsets.size());
-  REQUIRE(mOffsets[nodeListID] + nodeID < mConnectivity.size());
-  return mConnectivity[mOffsets[nodeListID] + nodeID];
+  REQUIRE(mOffsets[nodeListID] + nodeID < numConnectivityPoints());
+  return connectivityForPoint(mOffsets[nodeListID] + nodeID);
 }
 
 //------------------------------------------------------------------------------
@@ -33,11 +33,11 @@ connectivityForNode(const NodeList<Dimension>* nodeListPtr,
 //------------------------------------------------------------------------------
 template<typename Dimension>
 inline
-const std::vector<std::vector<size_t>>&
+ConnectivityForNodeView
 ConnectivityMap<Dimension>::
 connectivityForNode(const size_t nodeListID,
                     const size_t nodeID) const {
-  if (mConnectivity.empty()) const_cast<ConnectivityMap<Dimension>*>(this)->buildPerPointConnectivity();
+  if (not connectivityBuilt()) const_cast<ConnectivityMap<Dimension>*>(this)->buildPerPointConnectivity();
   const bool ghostValid = (mBuildGhostConnectivity or
                            mBuildOverlapConnectivity or
                            NodeListRegistrar<Dimension>::instance().domainDecompositionIndependent());
@@ -47,8 +47,35 @@ connectivityForNode(const size_t nodeListID,
   REQUIRE(nodeListID < nodeLists.size() and nodeListID < mOffsets.size());
   REQUIRE((nodeID < nodeLists[nodeListID]->numInternalNodes()) or
           (ghostValid and nodeID < nodeLists[nodeListID]->numNodes()));
-  REQUIRE(mOffsets[nodeListID] + nodeID < mConnectivity.size());
-  return mConnectivity[mOffsets[nodeListID] + nodeID];
+  REQUIRE(mOffsets[nodeListID] + nodeID < numConnectivityPoints());
+  return connectivityForPoint(mOffsets[nodeListID] + nodeID);
+}
+
+//------------------------------------------------------------------------------
+// CSR connectivity helpers.
+//------------------------------------------------------------------------------
+template<typename Dimension>
+inline
+size_t
+ConnectivityMap<Dimension>::
+numConnectivityPoints() const {
+  const auto numNodeLists = mDataBase.numNodeLists();
+  return (numNodeLists == 0u or not connectivityBuilt() ?
+          0u :
+          (mConnectivityBucketOffsets.size() - 1u)/numNodeLists);
+}
+
+template<typename Dimension>
+inline
+ConnectivityForNodeView
+ConnectivityMap<Dimension>::
+connectivityForPoint(const size_t pointIndex) const {
+  const auto numNodeLists = mDataBase.numNodeLists();
+  REQUIRE(pointIndex < numConnectivityPoints());
+  return ConnectivityForNodeView(mConnectivityBucketOffsets.data(),
+                                 mConnectivityNeighbors.data(),
+                                 pointIndex*numNodeLists,
+                                 numNodeLists);
 }
 
 //------------------------------------------------------------------------------
@@ -70,7 +97,7 @@ overlapConnectivityForNode(const NodeList<Dimension>* nodeListPtr,
           (ghostValid and nodeID < nodeListPtr->numNodes()));
   const auto nodeListID = mDataBase.nodeListIndex(nodeListPtr);
   REQUIRE(nodeListID < mDataBase.numNodeLists() and nodeListID < mOffsets.size());
-  REQUIRE(mOffsets[nodeListID] + nodeID < mConnectivity.size());
+  REQUIRE(mOffsets[nodeListID] + nodeID < numConnectivityPoints());
   REQUIRE(mOffsets[nodeListID] + nodeID < mOverlapConnectivity.size());
   return mOverlapConnectivity[mOffsets[nodeListID] + nodeID];
 }
@@ -94,7 +121,7 @@ overlapConnectivityForNode(const size_t nodeListID,
   REQUIRE(nodeListID < nodeLists.size() and nodeListID < mOffsets.size());
   REQUIRE((nodeID < nodeLists[nodeListID]->numInternalNodes()) or
           (ghostValid and nodeID < nodeLists[nodeListID]->numNodes()));
-  REQUIRE(mOffsets[nodeListID] + nodeID < mConnectivity.size());
+  REQUIRE(mOffsets[nodeListID] + nodeID < numConnectivityPoints());
   REQUIRE(mOffsets[nodeListID] + nodeID < mOverlapConnectivity.size());
   return mOverlapConnectivity[mOffsets[nodeListID] + nodeID];
 }

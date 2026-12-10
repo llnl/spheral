@@ -189,55 +189,53 @@ computeHullSumMassDensity(const ConnectivityMap<Dimension>& connectivityMap,
 
   const Scalar kernelExtent2 = FastMath::square(W.kernelExtent());
 
-  // Walk the FluidNodeLists.
+  // Seed each internal point with its self contribution.
+  vector<vector<vector<Vector>>> positionsInv(numNodeLists);
+  vector<vector<vector<Scalar>>> masses(numNodeLists);
   for (size_t nodeListi = 0; nodeListi != numNodeLists; ++nodeListi) {
     const FluidNodeList<Dimension>& nodeList = dynamic_cast<const FluidNodeList<Dimension>&>(massDensity[nodeListi]->nodeList());
-    const int firstGhostNodei = nodeList.firstGhostNode();
-    const Scalar rhoMin = nodeList.rhoMin();
-    const Scalar rhoMax = nodeList.rhoMax();
+    const auto numInternalNodes = nodeList.numInternalNodes();
+    positionsInv[nodeListi].resize(numInternalNodes);
+    masses[nodeListi].resize(numInternalNodes);
+    for (auto i = 0u; i < numInternalNodes; ++i) {
+      positionsInv[nodeListi][i].reserve(connectivityMap.numNeighborsForNode(nodeListi, i) + 1u);
+      masses[nodeListi][i].reserve(connectivityMap.numNeighborsForNode(nodeListi, i) + 1u);
+      positionsInv[nodeListi][i].push_back(Vector::zero());
+      masses[nodeListi][i].push_back(mass(nodeListi, i));
+    }
+  }
 
-    // Iterate over the nodes in this node list.
-    for (typename ConnectivityMap<Dimension>::const_iterator iItr = connectivityMap.begin(nodeListi);
-         iItr != connectivityMap.end(nodeListi);
-         ++iItr) {
-      const int i = *iItr;
-      if (i < firstGhostNodei) {
-
-        // Get the state for node i.
-        const Vector& ri = position(nodeListi, i);
-        const Scalar mi = mass(nodeListi, i);
-        const SymTensor& Hi = H(nodeListi, i);
-
-        // Get the neighbors for this node (in this NodeList).  We use the approximation here
-        // that nodes from other NodeLists do not contribute to the density of this one.
-        const vector<int>& connectivity = connectivityMap.connectivityForNode(nodeListi, i)[nodeListi];
-
-        // Copy the neighbor positions & masses.
-        vector<Vector> positionsInv(1, Vector::zero());
-        vector<Scalar> masses(1, mi);
-        positionsInv.reserve(connectivity.size() + 1);
-        masses.reserve(connectivity.size() + 1);
-        for (vector<int>::const_iterator jItr = connectivity.begin();
-             jItr != connectivity.end();
-             ++jItr) {
-          const unsigned j = *jItr;
-          if (nodeCoupling(NodePairIdxType(i, nodeListi, j, nodeListi)) > 0.0) {
-            const Vector& rj = position(nodeListi, j);
-            const Vector rji = rj - ri;
-            const Scalar etai2 = (Hi*rji).magnitude2();
-            if (etai2 < kernelExtent2) {
-              const Vector rjiHat = rji.unitVector();
-              positionsInv.push_back(1.0/sqrt(rji.magnitude2() + 1.0e-30) * rjiHat);
-              masses.push_back(mass(nodeListi, *jItr));
-            }
-          }
-        }
-        CHECK(masses.size() == positionsInv.size());
-
-        // Delegate to specialized methods.
-        massDensity(nodeListi, i) = max(rhoMin, min(rhoMax, hullMassDensity(positionsInv, masses)));
-        CHECK(massDensity(nodeListi, i) > 0.0);
+  // Accumulate same-NodeList neighbors at both internal endpoints.
+  const auto addNeighbor = [&](const size_t nodeListi, const size_t i, const size_t j) {
+    const auto& nodeList = massDensity[nodeListi]->nodeList();
+    if (i < nodeList.numInternalNodes() and
+        nodeCoupling(NodePairIdxType(i, nodeListi, j, nodeListi)) > 0.0) {
+      const Vector& ri = position(nodeListi, i);
+      const Vector& rj = position(nodeListi, j);
+      const Vector rji = rj - ri;
+      const SymTensor& Hi = H(nodeListi, i);
+      if ((Hi*rji).magnitude2() < kernelExtent2) {
+        positionsInv[nodeListi][i].push_back(rji.unitVector()/sqrt(rji.magnitude2() + 1.0e-30));
+        masses[nodeListi][i].push_back(mass(nodeListi, j));
       }
+    }
+  };
+  for (const auto& pair: connectivityMap.nodePairList()) {
+    if (pair.i_list == pair.j_list) {
+      addNeighbor(pair.i_list, pair.i_node, pair.j_node);
+      addNeighbor(pair.j_list, pair.j_node, pair.i_node);
+    }
+  }
+
+  // Finalize the hull density for each internal point.
+  for (size_t nodeListi = 0; nodeListi != numNodeLists; ++nodeListi) {
+    const FluidNodeList<Dimension>& nodeList = dynamic_cast<const FluidNodeList<Dimension>&>(massDensity[nodeListi]->nodeList());
+    for (auto i = 0u; i < nodeList.numInternalNodes(); ++i) {
+      CHECK(masses[nodeListi][i].size() == positionsInv[nodeListi][i].size());
+      massDensity(nodeListi, i) = max(nodeList.rhoMin(),
+                                     min(nodeList.rhoMax(),
+                                         hullMassDensity(positionsInv[nodeListi][i], masses[nodeListi][i])));
+      CHECK(massDensity(nodeListi, i) > 0.0);
     }
   }
 }

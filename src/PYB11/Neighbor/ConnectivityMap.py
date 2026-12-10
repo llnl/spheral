@@ -23,22 +23,30 @@ class ConnectivityMap:
         "Patch the connectivity information"
         return "void"
 
-    @PYB11returnpolicy("reference_internal")
+    @PYB11implementation("""[](const ConnectivityMap<%(Dimension)s>& self,
+                               const NodeList<%(Dimension)s>* nodeList,
+                               const size_t nodeID) {
+      return self.connectivityForNode(nodeList, nodeID).asVectors();
+    }""")
     @PYB11const
     def connectivityForNode(self,
                             nodeList = "const NodeListType*",
                             nodeID = "const size_t"):
         "Get the set of neighbors for the given (internal!) node in the given NodeList."
-        return "const std::vector<std::vector<size_t>>&"
+        return "std::vector<std::vector<size_t>>"
 
-    @PYB11returnpolicy("reference_internal")
+    @PYB11implementation("""[](const ConnectivityMap<%(Dimension)s>& self,
+                               const size_t nodeListID,
+                               const size_t nodeID) {
+      return self.connectivityForNode(nodeListID, nodeID).asVectors();
+    }""")
     @PYB11const
     @PYB11pycppname("connectivityForNode")
     def connectivityForNode1(self,
                              nodeListID = "const size_t",
                              nodeID = "const size_t"):
         "Get the set of neighbors for the given (internal!) node in the given NodeList."
-        return "const std::vector<std::vector<size_t>>&"
+        return "std::vector<std::vector<size_t>>"
 
     @PYB11returnpolicy("reference_internal")
     @PYB11const

@@ -76,63 +76,48 @@ computeCRKSPHEvaluation(const ConnectivityMap<Dimension>& connectivityMap,
   Vector gradA = Vector::zero();
   Tensor gradB = Tensor::zero();
 
-  // Neighbors!
-  bool first_time=true;//Used as a flag to include self contribution
-  const vector<vector<int> > fullConnectivity = connectivityMap.connectivityForNode(nodeListi, i);
-  CHECK(fullConnectivity.size() == numNodeLists);
-  for (size_t nodeListj = 0; nodeListj != numNodeLists; ++nodeListj) {
-    if (coupleNodeLists or nodeListi == nodeListj) {
-      const vector<int>& connectivity = fullConnectivity[nodeListj];
+  // Accumulate the self contribution and all pairs incident on node i without
+  // materializing the per-node connectivity.
+  const auto accumulateNode = [&](const size_t nodeListj, const size_t j) {
+    const Scalar wj = weight(nodeListj, j);
+    const Vector& rj = position(nodeListj, j);
+    const SymTensor& Hj = H(nodeListj, j);
+    const Scalar Hdetj = Hj.Determinant();
 
-      // Iterate over the neighbors for in this NodeList.
-      for (vector<int>::const_iterator jItr = connectivity.begin();
-           jItr != connectivity.end();
-           ++jItr) {
-           
-          int j = *jItr;
-          size_t mynodeList=nodeListj;
-          if(first_time){//include self contribution
-            j=i;
-            --jItr;
-            first_time=false;
-            mynodeList=nodeListi;
-          }
-          // State of node j.
-          const Scalar wj = weight(mynodeList, j);
-          const Vector& rj = position(mynodeList, j);
-          const SymTensor& Hj = H(mynodeList, j);
-          const Scalar Hdetj = Hj.Determinant();
+    // Kernel weighting and gradient.
+    const Vector rej = reval - rj;
+    const Vector etaj = Hj*rej;
+    Scalar Wj, gWj;
+    W.kernelAndGradValue(etaj.magnitude(), Hdetj, Wj, gWj);
+    const Vector gradWj = (Hj*etaj.unitVector())*gWj;
 
-          // Kernel weighting and gradient.
-          const Vector rej = reval - rj;
-          const Vector etaj = Hj*rej;
-          Scalar Wj, gWj;
-          W.kernelAndGradValue(etaj.magnitude(), Hdetj, Wj, gWj);
-          const Vector gradWj = (Hj*etaj.unitVector())*gWj;
+    // Zeroth moment.
+    const Scalar wwj = wj*Wj;
+    m0 += wwj;
+    gradm0 += wj*gradWj;
 
-          // Zeroth moment. 
-          const Scalar wwj = wj*Wj;
-          m0 += wwj;
-          gradm0 += wj*gradWj;
+    // First moment.
+    m1 += wwj * rej;
+    gradm1 += wj*(outerProduct<Dimension>(rej, gradWj) + Tensor::one()*Wj);
 
-          // First moment. 
-          m1 += wwj * rej;
-          gradm1 += wj*(outerProduct<Dimension>( rej, gradWj) + Tensor::one()*Wj);
-
-          // Second moment.
-          const SymTensor thpt = rej.selfdyad();
-          m2 += wwj*thpt;
-          gradm2 += wj*outerProduct<Dimension>(thpt, gradWj);
-
-          
-          for (size_t ii = 0; ii != Dimension::nDim; ++ii) {
-            for (size_t jj = 0; jj != Dimension::nDim; ++jj) {
-              gradm2(ii, jj, jj) += wwj*rej(ii);
-              gradm2(jj, ii, jj) += wwj*rej(ii);
-
-            }
-          }
+    // Second moment.
+    const SymTensor thpt = rej.selfdyad();
+    m2 += wwj*thpt;
+    gradm2 += wj*outerProduct<Dimension>(thpt, gradWj);
+    for (size_t ii = 0; ii != Dimension::nDim; ++ii) {
+      for (size_t jj = 0; jj != Dimension::nDim; ++jj) {
+        gradm2(ii, jj, jj) += wwj*rej(ii);
+        gradm2(jj, ii, jj) += wwj*rej(ii);
       }
+    }
+  };
+
+  accumulateNode(nodeListi, i);
+  for (const auto& pair: connectivityMap.nodePairList()) {
+    if (pair.i_list == nodeListi and pair.i_node == size_t(i)) {
+      if (coupleNodeLists or pair.j_list == nodeListi) accumulateNode(pair.j_list, pair.j_node);
+    } else if (pair.j_list == nodeListi and pair.j_node == size_t(i)) {
+      if (coupleNodeLists or pair.i_list == nodeListi) accumulateNode(pair.i_list, pair.i_node);
     }
   }
   // Based on the moments we can calculate the CRKSPH corrections terms and their gradients.

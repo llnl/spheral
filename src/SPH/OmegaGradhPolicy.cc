@@ -80,48 +80,35 @@ update(const KeyType& key,
   // Initialize the result field.
   Field<Dimension, Scalar>& omega = state.scalarField(key);
 
-  // Iterate over the nodes in this NodeList.
+  // Initialize each internal node with its self contribution.
+  vector<Scalar> ni(nodeListPtr->numInternalNodes());
+  vector<Scalar> gradi(nodeListPtr->numInternalNodes(), 0.0);
   for (int i = 0; i != nodeListPtr->numInternalNodes(); ++i) {
-
-    // State for node i.
-    const vector< vector<int> >& fullConnectivity = connectivityMap.connectivityForNode(nodeListPtr, i);
-    const Vector& ri = positionThis(i);
     const SymTensor& Hi = HThis(i);
-    const Scalar Hdeti = Hi.Determinant();
-    Scalar& omegai = omega(i);
-    Scalar ni = W(0.0, Hdeti);
-    Scalar gradi = 0.0;
+    ni[i] = W(0.0, Hi.Determinant());
+  }
 
-    // Iterate over all NodeLists.
-    for (int nodeListj = 0; nodeListj != numNodeLists; ++nodeListj) {
-
-      // Iterate over the neighbors in this NodeList.
-      const vector<int>& connectivity = fullConnectivity[nodeListj];
-      if (connectivity.size() > 0) {
-        const Field<Dimension, Vector>& positionThem = *position[nodeListj];
-
-        // Iterate over the neighbors.
-        for (vector<int>::const_iterator jItr = connectivity.begin();
-             jItr != connectivity.end();
-             ++jItr) {
-
-          // State of node j.
-          const int j = *jItr;
-          const Vector& rj = positionThem(j);
-
-          // Add the contribution.
-          const Vector rij = ri - rj;
-          const Scalar etai = (Hi*rij).magnitude();
-          ni += W(etai, Hdeti);
-          gradi += etai * W.grad(etai, Hdeti);
-
-        }
-      }
+  // Accumulate every pair incident on this NodeList directly from the pair list.
+  const auto addNeighbor = [&](const size_t i, const size_t nodeListj, const size_t j) {
+    if (i < size_t(nodeListPtr->numInternalNodes())) {
+      const Vector& ri = positionThis(i);
+      const SymTensor& Hi = HThis(i);
+      const Scalar Hdeti = Hi.Determinant();
+      const Vector rij = ri - position(nodeListj, j);
+      const Scalar etai = (Hi*rij).magnitude();
+      ni[i] += W(etai, Hdeti);
+      gradi[i] += etai * W.grad(etai, Hdeti);
     }
+  };
+  for (const auto& pair: connectivityMap.nodePairList()) {
+    if (pair.i_list == size_t(nodeListi)) addNeighbor(pair.i_node, pair.j_list, pair.j_node);
+    if (pair.j_list == size_t(nodeListi)) addNeighbor(pair.j_node, pair.i_list, pair.i_node);
+  }
 
-    // Finish off the correction for node i.
-    CHECK(ni > 0.0);
-    omegai = -gradi/(Dimension::nDim * ni);
+  // Finish off the correction for each internal node.
+  for (int i = 0; i != nodeListPtr->numInternalNodes(); ++i) {
+    CHECK(ni[i] > 0.0);
+    omega(i) = -gradi[i]/(Dimension::nDim * ni[i]);
   }
 
 }

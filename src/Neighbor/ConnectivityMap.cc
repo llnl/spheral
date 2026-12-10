@@ -22,6 +22,7 @@
 #include "Threading/GPUUtils.hh"
 
 #include <ctime>
+#include <limits>
 #include <type_traits>
 
 namespace Spheral {
@@ -129,7 +130,8 @@ ConnectivityMap(const DataBase<Dimension>& dataBase,
   mBuildOverlapConnectivity(buildOverlapConnectivity),
   mBuildIntersectionConnectivity(buildIntersectionConnectivity),
   mOffsets(),
-  mConnectivity(),
+  mConnectivityBucketOffsets(),
+  mConnectivityNeighbors(),
   mNodeTraversalIndices(),
   mKeys(FieldStorageType::CopyFields),
   mCouplingPtr(std::make_shared<NodeCoupling>()) {
@@ -294,7 +296,7 @@ patchConnectivity(const FieldList<Dimension, size_t>& flags,
   }
 
   // If needed, rebuild the per-point connectivity
-  if (not mConnectivity.empty()) buildPerPointConnectivity();
+  if (connectivityBuilt()) buildPerPointConnectivity();
 
   // Patch the intersection lists if we're maintaining them
   if (mBuildIntersectionConnectivity) {
@@ -501,7 +503,7 @@ valid() const {
   }
 
   // The following checks only apply to the per-point connectivity if available
-  if (not mConnectivity.empty()) {
+  if (connectivityBuilt()) {
 
     // Check the offsets.
     if (mOffsets.size() != numNodeLists) {
@@ -512,8 +514,8 @@ valid() const {
       const auto numNodes = (ghostConnectivity ? 
                              nodeLists.back()->numNodes() : 
                              nodeLists.back()->numInternalNodes());
-      if (mConnectivity.size() != mOffsets.back() + numNodes) {
-        SpheralWarning << "ConnectivityMap::valid: Failed offset bounding: " << mConnectivity.size() << " != " << mOffsets.back() << " + " << numNodes << "\n";
+      if (numConnectivityPoints() != mOffsets.back() + numNodes) {
+        SpheralWarning << "ConnectivityMap::valid: Failed offset bounding: " << numConnectivityPoints() << " != " << mOffsets.back() << " + " << numNodes << "\n";
         return false;
       }
     }
@@ -527,7 +529,7 @@ valid() const {
                              nodeListPtri->numInternalNodes());
       //const int firstGhostNodei = nodeListPtri->firstGhostNode();
       if (((nodeListIDi < numNodeLists - 1u) and ((mOffsets[nodeListIDi + 1] - mOffsets[nodeListIDi]) != numNodes)) or
-          ((nodeListIDi == numNodeLists - 1u) and ((mConnectivity.size() - (size_t)mOffsets[nodeListIDi]) != numNodes))) {
+          ((nodeListIDi == numNodeLists - 1u) and ((numConnectivityPoints() - (size_t)mOffsets[nodeListIDi]) != numNodes))) {
         SpheralWarning << "ConnectivityMap::valid: Failed test that all nodes set for NodeList " << nodeListPtri->name() << "\n";
         return false;
       }
@@ -538,7 +540,7 @@ valid() const {
 
         // The set of neighbors for this node.  This has to be sized as the number of
         // NodeLists.
-        const auto& allNeighborsForNode = mConnectivity[ioff + i];
+        const auto allNeighborsForNode = connectivityForPoint(ioff + i);
         if (allNeighborsForNode.size() != numNodeLists) {
           SpheralWarning << "ConnectivityMap::valid: Failed allNeighborsForNode.size() == numNodeLists\n";
           return false;
@@ -679,7 +681,8 @@ ConnectivityMap<Dimension>::
 computeConnectivity() {
   if (mDataBase.numNodeLists() == 0u) {
     mOffsets.clear();
-    mConnectivity.clear();
+    mConnectivityBucketOffsets.clear();
+    mConnectivityNeighbors.clear();
     mOverlapConnectivity.clear();
     mNodeTraversalIndices.clear();
     mIntersectionConnectivity.clear();
@@ -718,7 +721,8 @@ computeConnectivityImpl(const NeighborType& neighbor) {
 
   // Erase any prior information.
   mOffsets.clear();               // computed in buildPointConnectivity
-  mConnectivity.clear();          // computed in buildPointConnectivity
+  mConnectivityBucketOffsets.clear(); // computed in buildPointConnectivity
+  mConnectivityNeighbors.clear();     // computed in buildPointConnectivity
   mOverlapConnectivity.clear();   // computed from point connectivity
   mNodeTraversalIndices = std::vector<std::vector<size_t>>(numNodeLists);
   mIntersectionConnectivity.clear();
@@ -935,7 +939,6 @@ computeConnectivityImpl(const NeighborType& neighbor) {
       }
     });
     GPU_ERROR_CHECK
-    GPUUtils::deviceSync();
 
     sortViews.move(executionSpace);
 #ifdef SPHERAL_UNIFIED_MEMORY
@@ -948,9 +951,7 @@ computeConnectivityImpl(const NeighborType& neighbor) {
     RAJA::sort_pairs<ExecutionPolicy>(RAJA::make_span(pairSortKeyData, pairSortKeys.size()),
                                       RAJA::make_span(sortPairData, nodePairs.size()));
     GPU_ERROR_CHECK
-    GPUUtils::deviceSync();
     GPUUtils::move(sortPairView, chai::CPU);
-    GPUUtils::deviceSync();
     sortViews.free();
   }
   mNodePairListPtr = std::make_shared<NodePairList>(std::move(nodePairs));
@@ -976,8 +977,10 @@ computeConnectivityImpl(const NeighborType& neighbor) {
     if (domainDecompIndependent) decompositionKeyViews.move(chai::CPU);
   }
 
-  // Overlap  and intersection connectivity are based on the per-point neighbors, so build that if necessary
-  if (mBuildOverlapConnectivity or mBuildIntersectionConnectivity) buildPerPointConnectivity();
+  // Overlap and intersection connectivity are based on the per-point neighbors, so build that if necessary
+  if (mBuildOverlapConnectivity or mBuildIntersectionConnectivity) {
+    this->template buildPerPointConnectivity<ExecutionPolicy>();
+  }
 
   // Do we need overlap connectivity?
   if (mBuildOverlapConnectivity) {
@@ -985,12 +988,20 @@ computeConnectivityImpl(const NeighborType& neighbor) {
 
     // To start out, *all* neighbors of a node (gather and scatter) are overlap neighbors.  Therefore we
     // first just copy the neighbor connectivity.
-    mOverlapConnectivity = mConnectivity;
+    mOverlapConnectivity.assign(numConnectivityPoints(),
+                                std::vector<std::vector<size_t>>(numNodeLists));
+    for (auto pointIndex = 0u; pointIndex < numConnectivityPoints(); ++pointIndex) {
+      const auto connectivity = connectivityForPoint(pointIndex);
+      for (auto nodeListID = 0u; nodeListID < numNodeLists; ++nodeListID) {
+        const auto neighbors = connectivity[nodeListID];
+        mOverlapConnectivity[pointIndex][nodeListID].assign(neighbors.begin(), neighbors.end());
+      }
+    }
 
     for (auto [iNodeList, nodeListPtr]: enumerate(nodeLists)) {
       const auto n = nodeListPtr->numNodes();
       for (auto i = 0u; i < n; ++i) {
-        const auto& neighborsi = mConnectivity[mOffsets[iNodeList] + i];
+        const auto neighborsi = connectivityForPoint(mOffsets[iNodeList] + i);
         CHECK(neighborsi.size() == numNodeLists);
         const auto& ri = position(iNodeList, i);
         const auto& Hi = H(iNodeList, i);
@@ -1025,7 +1036,7 @@ computeConnectivityImpl(const NeighborType& neighbor) {
               }
 
               // Find the gather neighbors of j1, all of which share overlap with i.
-              const auto& neighborsj1 = mConnectivity[mOffsets[jN1] + j1];
+              const auto neighborsj1 = connectivityForPoint(mOffsets[jN1] + j1);
               for (auto jN2 = 0u; jN2 < numNodeLists; ++jN2) {
                 for (const auto j2: neighborsj1[jN2]) {
                   const auto& rj2 = position(jN2, j2);
@@ -1090,22 +1101,21 @@ computeConnectivityImpl(const NeighborType& neighbor) {
 }
 
 //------------------------------------------------------------------------------
-// Build the per point connectivity when needed
-// This method assumes the NodeListPair connectivity has already been
-// constructed, and we just need to translate that information into the internal
-// ConnectivityStorageType format (mConnectivity)
+// Build the per-point connectivity as deterministic directed edges sorted into
+// CSR buckets.  The original pair ordinal is part of each sort key, preserving
+// the ordering produced by the sorted NodePairList under parallel execution.
 //------------------------------------------------------------------------------
 template<typename Dimension>
+template<typename ExecutionPolicy>
 void
 ConnectivityMap<Dimension>::
 buildPerPointConnectivity() {
   TIME_BEGIN("ConnectivityMap_buildPerPointConnectivity");
 
-  // cerr << "ConnectivityMap::buildPerPointConnectivity" << endl;
-
   // Double check we're starting fresh
   mOffsets.clear();
-  mConnectivity.clear();
+  mConnectivityBucketOffsets.clear();
+  mConnectivityNeighbors.clear();
 
   // Count how many nodes we need to use per NodeList
   const bool domainDecompIndependent = NodeListRegistrar<Dimension>::instance().domainDecompositionIndependent();
@@ -1130,33 +1140,110 @@ buildPerPointConnectivity() {
     mOffsets[k] = mOffsets[k - 1u] + numNodes[k - 1u];
   }
 
-  // Build the empty per-point connectivity
-  mConnectivity.resize(mOffsets.back() + numNodes.back(), std::vector<std::vector<size_t>>(numNodeLists));
+  const auto numPoints = mOffsets.back() + numNodes.back();
+  const auto numBuckets = numPoints*numNodeLists;
+  mConnectivityBucketOffsets.assign(numBuckets + 1u, 0u);
 
-  // Walk the pairs and build the per-point connectivity
-  const auto& pairs = *mNodePairListPtr;
-  for (const auto& pair: pairs) {
-    const auto ki = pair.i_list;
-    const auto kj = pair.j_list;
-    const auto i = pair.i_node;
-    const auto j = pair.j_node;
-    CHECK(ki < numNodeLists);
-    CHECK(kj < numNodeLists);
+  const auto pairs = mNodePairListPtr->view();
+  const auto numPairs = pairs.size();
+  if (numPairs > 0u) {
+    const auto invalidKey = std::numeric_limits<size_t>::max();
+    REQUIRE2(numBuckets <= invalidKey/numPairs,
+             "ConnectivityMap directed-edge sort key overflow: "
+             << numBuckets << " buckets and " << numPairs << " pairs");
 
-    CHECK(mOffsets[ki] + i < mConnectivity.size());
-    auto& neighborsi = mConnectivity[mOffsets[ki] + i];
-    CHECK(neighborsi.size() == numNodeLists);
-    neighborsi[kj].push_back(j);
-
-    if (j < nodeLists[kj]->firstGhostNode() or includeGhosts) {
-      CHECK(mOffsets[kj] + j < mConnectivity.size());
-      auto& neighborsj = mConnectivity[mOffsets[kj] + j];
-      CHECK(neighborsj.size() == numNodeLists);
-      neighborsj[ki].push_back(i);
+    // Emit at most two directed edges per pair.  Invalid reverse edges sort to
+    // the end and are excluded by the final CSR offset.
+    std::vector<size_t> edgeKeys(2u*numPairs, invalidKey);
+    std::vector<size_t> edgeNeighbors(2u*numPairs, 0u);
+    std::vector<size_t> firstGhostNodes(numNodeLists);
+    for (auto nodeListID = 0u; nodeListID < numNodeLists; ++nodeListID) {
+      firstGhostNodes[nodeListID] = nodeLists[nodeListID]->firstGhostNode();
     }
+
+#ifdef SPHERAL_UNIFIED_MEMORY
+    using StorageView = std::span<size_t>;
+#else
+    using StorageView = chai::ManagedArray<size_t>;
+#endif
+    StorageView edgeKeyView, edgeNeighborView, bucketOffsetView;
+    StorageView pointOffsetView, firstGhostNodeView;
+    GPUUtils::initMAView(edgeKeyView, edgeKeys);
+    GPUUtils::initMAView(edgeNeighborView, edgeNeighbors);
+    GPUUtils::initMAView(bucketOffsetView, mConnectivityBucketOffsets);
+    GPUUtils::initMAView(pointOffsetView, mOffsets);
+    GPUUtils::initMAView(firstGhostNodeView, firstGhostNodes);
+
+    ViewManager<Dimension> buildViews;
+    buildViews.enroll(edgeKeyView);
+    buildViews.enroll(edgeNeighborView);
+    buildViews.enroll(bucketOffsetView);
+    buildViews.enroll(pointOffsetView);
+    buildViews.enroll(firstGhostNodeView);
+    buildViews.touch(chai::CPU);
+
+    RAJA::forall<ExecutionPolicy>(TRS_UINT(0u, numPairs),
+    [=] SPHERAL_HOST_DEVICE (const size_t pairIndex) {
+      const auto& pair = pairs[pairIndex];
+      const auto iPoint = pointOffsetView[pair.i_list] + pair.i_node;
+      const auto iBucket = iPoint*numNodeLists + pair.j_list;
+      const auto iEdge = 2u*pairIndex;
+      edgeKeyView[iEdge] = iBucket*numPairs + pairIndex;
+      edgeNeighborView[iEdge] = pair.j_node;
+      RAJA::atomicAdd<RAJA::auto_atomic>(&bucketOffsetView[iBucket + 1u], size_t(1u));
+
+      if (includeGhosts or pair.j_node < firstGhostNodeView[pair.j_list]) {
+        const auto jPoint = pointOffsetView[pair.j_list] + pair.j_node;
+        const auto jBucket = jPoint*numNodeLists + pair.i_list;
+        const auto jEdge = iEdge + 1u;
+        edgeKeyView[jEdge] = jBucket*numPairs + pairIndex;
+        edgeNeighborView[jEdge] = pair.i_node;
+        RAJA::atomicAdd<RAJA::auto_atomic>(&bucketOffsetView[jBucket + 1u], size_t(1u));
+      }
+    });
+    GPU_ERROR_CHECK
+
+    using ExecutionResource = typename RAJA::resources::get_resource<ExecutionPolicy>::type;
+    constexpr auto executionSpace = std::is_same_v<ExecutionResource, camp::resources::Host> ?
+                                    chai::CPU : chai::GPU;
+    buildViews.move(executionSpace);
+#ifdef SPHERAL_UNIFIED_MEMORY
+    auto* edgeKeyData = edgeKeyView.data();
+    auto* edgeNeighborData = edgeNeighborView.data();
+    auto* bucketOffsetData = bucketOffsetView.data();
+#else
+    auto* edgeKeyData = edgeKeyView.data(executionSpace);
+    auto* edgeNeighborData = edgeNeighborView.data(executionSpace);
+    auto* bucketOffsetData = bucketOffsetView.data(executionSpace);
+#endif
+    RAJA::sort_pairs<ExecutionPolicy>(RAJA::make_span(edgeKeyData, edgeKeys.size()),
+                                      RAJA::make_span(edgeNeighborData, edgeNeighbors.size()));
+    RAJA::inclusive_scan_inplace<ExecutionPolicy>(
+      RAJA::make_span(bucketOffsetData, mConnectivityBucketOffsets.size()));
+    GPU_ERROR_CHECK
+
+    // Only the sorted neighbor values and CSR offsets are outputs.  Avoid
+    // copying the temporary keys and small input tables back from device.
+    GPUUtils::move(edgeNeighborView, chai::CPU);
+    GPUUtils::move(bucketOffsetView, chai::CPU);
+    buildViews.free();
+
+    const auto numDirectedEdges = mConnectivityBucketOffsets.back();
+    edgeNeighbors.resize(numDirectedEdges);
+    mConnectivityNeighbors = std::move(edgeNeighbors);
   }
 
   TIME_END("ConnectivityMap_buildPerPointConnectivity");
+}
+
+//------------------------------------------------------------------------------
+// Default-policy entry point used by lazy host API access and patching.
+//------------------------------------------------------------------------------
+template<typename Dimension>
+void
+ConnectivityMap<Dimension>::
+buildPerPointConnectivity() {
+  this->template buildPerPointConnectivity<EXEC_POLICY>();
 }
 
 }

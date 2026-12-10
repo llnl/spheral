@@ -364,10 +364,12 @@ public:
     return result;
   }
 
+  template<typename Range>
   static std::vector<size_t>
-  sorted(std::vector<size_t> values) {
-    std::sort(values.begin(), values.end());
-    return values;
+  sorted(const Range& values) {
+    std::vector<size_t> result(values.begin(), values.end());
+    std::sort(result.begin(), result.end());
+    return result;
   }
 
   //---------------------------------------------------------------------------
@@ -515,7 +517,7 @@ public:
       for (const auto i: sampleNodes(*inodes, ncheck)) {
         const auto ri = position[i];
         const auto Hi = H[i];
-        const auto& cmneighbors = cm.connectivityForNode(inodes, i);
+        const auto cmneighbors = cm.connectivityForNode(inodes, i);
 
         // Check ConnectivityMap vs. N^2 neighbor search.
         for (size_t jNL = 0; jNL < nodeLists.size(); ++jNL) {
@@ -547,7 +549,7 @@ public:
     for (size_t iNL = 0; iNL < numNodeLists; ++iNL) {
       const auto* inodes = nodeLists[iNL];
       for (size_t i = 0; i < inodes->numInternalNodes(); ++i) {
-        const auto& cmneighbors = cm.connectivityForNode(inodes, i);
+        const auto cmneighbors = cm.connectivityForNode(inodes, i);
         ASSERT_EQ(cmneighbors.size(), numNodeLists);
         for (size_t jNL = iNL; jNL < numNodeLists; ++jNL) {
           for (const auto j: cmneighbors[jNL]) {
@@ -655,8 +657,8 @@ public:
 
     // Compute the actual intersection of two points for each NodeList.
     const auto intersectionAnswer = [&](const NodePairIdxType& pair) {
-      const auto& neighborsi = cm.connectivityForNode(pair.i_list, pair.i_node);
-      const auto& neighborsj = cm.connectivityForNode(pair.j_list, pair.j_node);
+      const auto neighborsi = cm.connectivityForNode(pair.i_list, pair.i_node);
+      const auto neighborsj = cm.connectivityForNode(pair.j_list, pair.j_node);
       std::vector<std::set<size_t>> result(numNodeLists);
       for (size_t kNL = 0; kNL < numNodeLists; ++kNL) {
         const std::set<size_t> seti(neighborsi[kNL].begin(), neighborsi[kNL].end());
