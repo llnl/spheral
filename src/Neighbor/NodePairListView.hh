@@ -2,7 +2,7 @@
 #define Spheral_NodePairListView_hh
 
 #include "Neighbor/NodePairIdxType.hh"
-#include "Utilities/GPUUtils.hh"
+#include "Threading/GPUUtils.hh"
 
 #include <vector>
 #include <unordered_map>
@@ -18,7 +18,7 @@ class NodePairListView : public chai::CHAICopyable {
 
 public:
   SPHERAL_HOST_DEVICE NodePairListView() = default;
-  SPHERAL_HOST_DEVICE virtual ~NodePairListView() = default;
+  SPHERAL_HOST_DEVICE ~NodePairListView() = default;
   SPHERAL_HOST NodePairListView(SpanType const &d) : mData(d) {}
 
   SPHERAL_HOST_DEVICE

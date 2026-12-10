@@ -67,7 +67,6 @@ commandLine(
     asph = False,        # This just chooses the H algorithm -- you can use this with CRKSPH for instance.
     solid = False,       # If true, use the fluid limit of the solid hydro option
     filter = 0.0,        # For CRKSPH
-    Qconstructor = None,
     boolReduceViscosity = False,
     nhQ = 5.0,
     nhL = 10.0,
@@ -322,8 +321,8 @@ if svph:
                  HUpdate = HUpdate,
                  fcentroidal = fcentroidal,
                  fcellPressure = fcellPressure,
-                 xmin = Vector(x0 - (x2 - x0), y0 - (y2 - y0)),
-                 xmax = Vector(x2 + (x2 - x0), y2 + (y2 - y0)),
+                 xmin = (x0 - (x2 - x0), y0 - (y2 - y0)),
+                 xmax = (x2 + (x2 - x0), y2 + (y2 - y0)),
                  ASPH = asph)
 elif crksph:
     hydro = CRKSPH(dataBase = db,
@@ -332,8 +331,7 @@ elif crksph:
                    cfl = cfl,
                    compatibleEnergyEvolution = compatibleEnergy,
                    XSPH = XSPH,
-                   correctionOrder = correctionOrder,
-                   volumeType = volumeType,
+                   order = correctionOrder,
                    densityUpdate = densityUpdate,
                    HUpdate = HUpdate,
                    ASPH = asph)
@@ -351,7 +349,7 @@ elif psph:
                  XSPH = XSPH,
                  ASPH = asph)
 else:
-    hydro = SPH(dataBase = db,
+    hydro = Spheral.SPH(dataBase = db,
                 W = WT,
                 filter = filter,
                 cfl = cfl,
@@ -366,12 +364,9 @@ else:
                 nTensile = nTensile,
                 ASPH = asph)
 output("hydro")
-output("hydro.kernel")
-output("hydro.PiKernel")
 output("hydro.cfl")
 output("hydro.compatibleEnergyEvolution")
 output("hydro.densityUpdate")
-output("hydro.HEvolution")
 
 packages = [hydro]
 

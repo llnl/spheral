@@ -181,6 +181,8 @@ The general procedure to comparing performance regression tests is:
   Removing the ``--ref`` input will default to comparing to benchmark timings in ``/usr/WS2/sduser/Spheral/benchmark``.
   Timing trees can be displayed using the ``--display`` flag.
   The script above computes the mean (:math:`\mu`) and standard deviation (:math:`\sigma`) of the inclusive average time per rank (``Avg time/rank``) timers for each test in the reference (or benchmark) data.
+  By default, the statistics are gathered for data going back 3 months. This can be adjusted using the ``--max-months`` input if desired.
+  Alternatively, the ``--num-perf-tests`` can specify how many performance test runs to use. This assumes each benchmark run is in separate directories in the reference location.
   It computes a timing threshold using:
 
   .. math::
@@ -189,7 +191,7 @@ The general procedure to comparing performance regression tests is:
 
   There are 3 possible outcomes for each test:
 
-  - ``FAILED`` if :math:`t_c - \mu > \delta_{\mathrm{thresh}}` for the ``main`` region, where :math:`t_c` is the new performance time. The timing tree of the exclusive average time per rank (``Avg time/rank (exc)``) will be displayed.
+  - ``FAILED`` if :math:`t_c - \mu > \delta_{\mathrm{thresh}}` for the ``advance`` region, where :math:`t_c` is the new performance time. A tree of the relative difference (`(t_c/\mu - 1)*100`) and the new average time per rank (`t_c`) will be displayed.
   - ``SKIPPED`` if test configurations do not match (number of time steps, number of SPH nodes, or hardware/install configurations).
   - ``PASSED`` otherwise. Additionally, if :math:`t_c - \mu < -\delta_{\mathrm{thresh}}`, the performance improved significantly and the timing tree will be displayed.
 

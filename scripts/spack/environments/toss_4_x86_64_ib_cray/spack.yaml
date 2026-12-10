@@ -4,12 +4,8 @@ spack:
     - [spheral]
     - [+mpi, ~mpi]
     - [+rocm, ~rocm]
-    - ['%rocmcc']
+    - ['%rocmcc@6.4.3']
   view: false
-  concretizer:
-    unify: false
-    reuse: false
-    compiler_mixing: false
   develop:
     spheral:
       path: ../../../../
