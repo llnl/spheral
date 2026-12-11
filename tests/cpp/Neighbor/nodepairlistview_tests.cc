@@ -262,9 +262,57 @@ GPU_TYPED_TEST_P(NPLViewTypedTest, ViewVector) {
   SPHERAL_ASSERT_EQ(npl.size(), N);
 }
 
+// The allocation used while generating pairs can be larger than the valid
+// list.  Both the device view and all host container APIs must honor the
+// logical size.
+GPU_TYPED_TEST_P(NPLViewTypedTest, CapacityAndLogicalSize) {
+  NPL npl;
+  npl.resizeCapacity(N + 3u);
+  SPHERAL_ASSERT_EQ(npl.capacity(), N + 3u);
+  SPHERAL_ASSERT_EQ(npl.size(), 0u);
+
+  auto capacityView = npl.capacityView();
+  SPHERAL_ASSERT_EQ(capacityView.size(), N + 3u);
+  RAJA::forall<TypeParam>(TRS_UINT(0, N),
+    [=] SPHERAL_HOST_DEVICE(size_t i) {
+      capacityView[i] = NPIT(i, i + 1u, 2u*i, 2u*i + 1u, double(i));
+    });
+  npl.setSize(N);
+
+  auto logicalView = npl.view();
+  SPHERAL_ASSERT_EQ(logicalView.size(), N);
+  SPHERAL_ASSERT_EQ(size_t(std::distance(npl.begin(), npl.end())), N);
+  for (size_t i = 0; i < N; ++i) {
+    SPHERAL_ASSERT_EQ(npl[i], NPIT(i, i + 1u, 2u*i, 2u*i + 1u, double(i)));
+  }
+
+  NPL copy(npl);
+  SPHERAL_ASSERT_EQ(copy.size(), N);
+  SPHERAL_ASSERT_EQ(copy.capacity(), N);
+}
+
+GPU_TYPED_TEST_P(NPLViewTypedTest, InsertTrimsUnusedCapacity) {
+  NPL npl;
+  npl.resizeCapacity(N + 2u);
+  auto capacityView = npl.capacityView();
+  RAJA::forall<TypeParam>(TRS_UINT(0, N),
+    [=] SPHERAL_HOST_DEVICE(size_t i) {
+      capacityView[i] = NPIT(i, 0u, i + 1u, 0u);
+    });
+  npl.setSize(N);
+
+  const NPLVec extra{NPIT(100u, 0u, 101u, 0u)};
+  const auto pos = static_cast<const NPL&>(npl).end();
+  npl.insert(pos, extra.begin(), extra.end());
+  SPHERAL_ASSERT_EQ(npl.size(), N + 1u);
+  SPHERAL_ASSERT_EQ(npl.capacity(), N + 1u);
+  SPHERAL_ASSERT_EQ(npl[N], extra[0]);
+}
+
 REGISTER_TYPED_TEST_SUITE_P(NPLViewTypedTest, DefaultConstructor, CopyAssign,
                             ConstructorFromContainer, Touch, Resize, ScopeChanges,
-                            EmptyInit, ViewVector);
+                            EmptyInit, ViewVector, CapacityAndLogicalSize,
+                            InsertTrimsUnusedCapacity);
 
 INSTANTIATE_TYPED_TEST_SUITE_P(NodePairListView, NPLViewTypedTest,
                                typename Spheral::Test<EXEC_TYPES>::Types, );

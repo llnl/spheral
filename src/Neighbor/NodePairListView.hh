@@ -19,7 +19,11 @@ class NodePairListView : public chai::CHAICopyable {
 public:
   SPHERAL_HOST_DEVICE NodePairListView() = default;
   SPHERAL_HOST_DEVICE ~NodePairListView() = default;
-  SPHERAL_HOST NodePairListView(SpanType const &d) : mData(d) {}
+  SPHERAL_HOST NodePairListView(SpanType const& data, const size_t size):
+    mData(data),
+    mSize(size) {
+    REQUIRE(size <= data.size());
+  }
 
   SPHERAL_HOST_DEVICE
   NodePairIdxType& operator[](const size_t i) { return mData[i]; }
@@ -28,9 +32,14 @@ public:
   NodePairIdxType& operator[](const size_t i) const { return mData[i]; }
 
   SPHERAL_HOST_DEVICE
-  size_t size() const { return mData.size(); }
+  size_t size() const { return mSize; }
+  SPHERAL_HOST_DEVICE
+  NodePairIdxType* data() { return mData.data(); }
   SPHERAL_HOST_DEVICE
   const NodePairIdxType* data() const { return mData.data(); }
+
+  SPHERAL_HOST
+  NodePairIdxType* data(chai::ExecutionSpace space) { return GPUUtils::data(mData, space); }
 
   SPHERAL_HOST
   void move(chai::ExecutionSpace space) { GPUUtils::move(mData, space); }
@@ -40,6 +49,7 @@ public:
 
 protected:
   SpanType mData;
+  size_t mSize{0u};
 };
 
 }
