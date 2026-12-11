@@ -364,8 +364,8 @@ class SpheralTPL:
         mod_host_config = False
         if (self.args.dev_pkg):
             self.spack_env.install_specs([self.spack_spec],
-                                         package_use_cache=False,
-                                         dependencies_cache_only=True,
+                                         root_policy="source_only",
+                                         dependencies_policy="cache_only",
                                          unsigned=True,
                                          **default_install_args)
         else:
