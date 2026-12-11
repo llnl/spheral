@@ -957,6 +957,11 @@ computeConnectivityImpl(const NeighborType& neighbor) {
   });
   GPU_ERROR_CHECK
 
+  // numNeighborsForNode() is a legacy host API which indexes the FieldList
+  // directly, bypassing its managed view.  Keep the host backing Fields
+  // current until that API performs a lazy migration itself.
+  numNeighborViews.move(chai::CPU);
+
   // The CPU overlap-connectivity path reads the geometry and decomposition
   // keys.  Leave these inputs resident on device when that path is not needed.
   if (mBuildOverlapConnectivity) {

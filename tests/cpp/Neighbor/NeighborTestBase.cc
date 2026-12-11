@@ -607,6 +607,24 @@ public:
     std::sort(result.begin(), result.end());
     ASSERT_EQ(result.size(), answer.size());
     EXPECT_EQ(result, answer);
+
+    // numNeighborsForNode is a host-facing API.  In GPU builds this also
+    // verifies that the device-computed FieldList was synchronized before
+    // direct host indexing.
+    std::vector<std::vector<size_t>> expectedCounts(numNodeLists);
+    for (auto nodeListID = 0u; nodeListID < numNodeLists; ++nodeListID) {
+      expectedCounts[nodeListID].resize(nodeLists[nodeListID]->numInternalNodes(), 0u);
+    }
+    for (const auto& pair: answer) {
+      ++expectedCounts[pair.i_list][pair.i_node];
+      ++expectedCounts[pair.j_list][pair.j_node];
+    }
+    for (auto nodeListID = 0u; nodeListID < numNodeLists; ++nodeListID) {
+      for (auto nodeID = 0u; nodeID < expectedCounts[nodeListID].size(); ++nodeID) {
+        EXPECT_EQ(connectivity.numNeighborsForNode(nodeListID, nodeID),
+                  expectedCounts[nodeListID][nodeID]);
+      }
+    }
   }
 
   //---------------------------------------------------------------------------
