@@ -6,6 +6,7 @@
 
 #include "config.hh"
 #include "Utilities/DBC.hh"
+#include "Utilities/span.hh"
 
 #include "chai/ManagedArray.hpp"
 #include "chai/ExecutionSpaces.hpp"
@@ -41,6 +42,13 @@
 
 namespace Spheral {
 namespace GPUUtils {
+
+#ifdef SPHERAL_UNIFIED_MEMORY
+template<typename T> using ContainerView = SPHERAL_SPAN_TYPE<T>;
+#else
+template<typename T> using ContainerView = chai::ManagedArray<T>;
+#endif
+
 //------------------------------------------------------------------------------
 // Wrappers for essential GPU device calls
 //------------------------------------------------------------------------------
@@ -51,6 +59,20 @@ int deviceCount();
 void initGPUs(const int stack_mult = -1);
 
 void deviceSync();
+
+//------------------------------------------------------------------------------
+// Return a view's data in the requested execution space.  ManagedArray moves
+// its data as needed; unified-memory span types ignore the execution space.
+//------------------------------------------------------------------------------
+template<typename ViewType>
+auto
+data(ViewType& view, chai::ExecutionSpace space) {
+  if constexpr (requires { view.data(space); }) {
+    return view.data(space);
+  } else {
+    return view.data();
+  }
+}
 
 //------------------------------------------------------------------------------
 // Wrapper for chai::ManagedArray that protects against making

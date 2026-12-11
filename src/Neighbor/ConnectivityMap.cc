@@ -783,11 +783,11 @@ computeConnectivityImpl(const NeighborType& neighbor) {
     GPUUtils::initMAView(pairView, nodePairs);
     GPUUtils::initMAView(pairCountView, pairCountStorage);
 
+    size_t numNodePairs;
     {
       ViewManager<Dimension> outputViews;
       outputViews.enroll(pairView);
       outputViews.enroll(pairCountView);
-      outputViews.touch(chai::CPU);
 
       const auto numMasterGroups = neighborView.numMasterGroups();
       RAJA::forall<MasterNeighborExecutionPolicy>(TRS_UINT(0u, numMasterGroups),
@@ -850,11 +850,12 @@ computeConnectivityImpl(const NeighborType& neighbor) {
 #endif
       });
       GPU_ERROR_CHECK
-      outputViews.move(chai::CPU);
+      GPUUtils::move(pairCountView, chai::CPU);
+      numNodePairs = pairCountStorage[0];
+      if (numNodePairs <= pairCapacity) GPUUtils::move(pairView, chai::CPU);
       outputViews.free();
     }
 
-    const auto numNodePairs = pairCountStorage[0];
     outputFits = numNodePairs <= pairCapacity;
     if (outputFits) {
       nodePairs.resize(numNodePairs);
@@ -887,24 +888,14 @@ computeConnectivityImpl(const NeighborType& neighbor) {
   }
   END_CONTRACT_SCOPE
 
-  // mNodePairListPtr = std::make_shared<NodePairList>(std::move(nodePairs));
-
-  // // Sort the NodePairList in order to enforce domain decomposition independence.
-  // if (domainDecompIndependent) {
-  //   sortPairs(*mNodePairListPtr, mKeys);
-  // } else {
-  //   std::sort(mNodePairListPtr->begin(), mNodePairListPtr->end());
-  // }
-
   // Sort the NodePairList in order to enforce domain decomposition independence.
-  // RAJA::sort_pairs sorts arithmetic keys efficiently on both host and device
-  // while carrying the complete NodePairIdxType values along with them.
+  TIME_BEGIN("ConnectivityMap_sortNodePairs");
   ViewManager<Dimension> decompositionKeyViews;
   if (not nodePairs.empty()) {
-    using SortKey = NodePairIdxType::HashType;
     using ExecutionResource = typename RAJA::resources::get_resource<ExecutionPolicy>::type;
     constexpr auto executionSpace = std::is_same_v<ExecutionResource, camp::resources::Host> ?
                                     chai::CPU : chai::GPU;
+    using SortKey = NodePairIdxType::HashType;
     std::vector<SortKey> pairSortKeys(nodePairs.size());
     typename NeighborViewType::template ContainerView<SortKey> pairSortKeyView;
     typename NeighborViewType::template ContainerView<NodePairIdxType> sortPairView;
@@ -913,13 +904,12 @@ computeConnectivityImpl(const NeighborType& neighbor) {
     ViewManager<Dimension> sortViews;
     sortViews.enroll(pairSortKeyView);
     sortViews.enroll(sortPairView);
-    sortViews.touch(chai::CPU);
 
-    const auto decompositionKeys = decompositionKeyViews.fields(mKeys);
-    RAJA::forall<ExecutionPolicy>(TRS_UINT(0u, nodePairs.size()),
-    [=] SPHERAL_HOST_DEVICE (const size_t pairIndex) {
-      auto& pair = sortPairView[pairIndex];
-      if (domainDecompIndependent) {
+    if (domainDecompIndependent) {
+      auto decompositionKeys = decompositionKeyViews.refFields(mKeys);
+      RAJA::forall<ExecutionPolicy>(TRS_UINT(0u, nodePairs.size()),
+      [=] SPHERAL_HOST_DEVICE (const size_t pairIndex) {
+        auto& pair = sortPairView[pairIndex];
         auto ikey = decompositionKeys(pair.i_list, pair.i_node);
         auto jkey = decompositionKeys(pair.j_list, pair.j_node);
         if (ikey > jkey) {
@@ -934,26 +924,24 @@ computeConnectivityImpl(const NeighborType& neighbor) {
           jkey = oldIKey;
         }
         pairSortKeyView[pairIndex] = hashKeys(ikey, jkey);
-      } else {
-        pairSortKeyView[pairIndex] = pair.hash();
-      }
-    });
+      });
+    } else {
+      RAJA::forall<ExecutionPolicy>(TRS_UINT(0u, nodePairs.size()),
+      [=] SPHERAL_HOST_DEVICE (const size_t pairIndex) {
+        pairSortKeyView[pairIndex] = sortPairView[pairIndex].hash();
+      });
+    }
     GPU_ERROR_CHECK
 
-    sortViews.move(executionSpace);
-#ifdef SPHERAL_UNIFIED_MEMORY
-    auto* pairSortKeyData = pairSortKeyView.data();
-    auto* sortPairData = sortPairView.data();
-#else
-    auto* pairSortKeyData = pairSortKeyView.data(executionSpace);
-    auto* sortPairData = sortPairView.data(executionSpace);
-#endif
+    auto* pairSortKeyData = GPUUtils::data(pairSortKeyView, executionSpace);
+    auto* sortPairData = GPUUtils::data(sortPairView, executionSpace);
     RAJA::sort_pairs<ExecutionPolicy>(RAJA::make_span(pairSortKeyData, pairSortKeys.size()),
                                       RAJA::make_span(sortPairData, nodePairs.size()));
     GPU_ERROR_CHECK
     GPUUtils::move(sortPairView, chai::CPU);
     sortViews.free();
   }
+  TIME_END("ConnectivityMap_sortNodePairs");
   mNodePairListPtr = std::make_shared<NodePairList>(std::move(nodePairs));
 
   // Build the number of neighbors per point.  Multiple pairs can share either
@@ -974,8 +962,9 @@ computeConnectivityImpl(const NeighborType& neighbor) {
   // keys.  Leave these inputs resident on device when that path is not needed.
   if (mBuildOverlapConnectivity) {
     geometryViews.move(chai::CPU);
-    if (domainDecompIndependent) decompositionKeyViews.move(chai::CPU);
   }
+  if (domainDecompIndependent and
+      (mBuildOverlapConnectivity or mBuildIntersectionConnectivity)) decompositionKeyViews.move(chai::CPU);
 
   // Overlap and intersection connectivity are based on the per-point neighbors, so build that if necessary
   if (mBuildOverlapConnectivity or mBuildIntersectionConnectivity) {
@@ -1161,11 +1150,7 @@ buildPerPointConnectivity() {
       firstGhostNodes[nodeListID] = nodeLists[nodeListID]->firstGhostNode();
     }
 
-#ifdef SPHERAL_UNIFIED_MEMORY
-    using StorageView = std::span<size_t>;
-#else
-    using StorageView = chai::ManagedArray<size_t>;
-#endif
+    using StorageView = GPUUtils::ContainerView<size_t>;
     StorageView edgeKeyView, edgeNeighborView, bucketOffsetView;
     StorageView pointOffsetView, firstGhostNodeView;
     GPUUtils::initMAView(edgeKeyView, edgeKeys);
@@ -1180,7 +1165,6 @@ buildPerPointConnectivity() {
     buildViews.enroll(bucketOffsetView);
     buildViews.enroll(pointOffsetView);
     buildViews.enroll(firstGhostNodeView);
-    buildViews.touch(chai::CPU);
 
     RAJA::forall<ExecutionPolicy>(TRS_UINT(0u, numPairs),
     [=] SPHERAL_HOST_DEVICE (const size_t pairIndex) {
@@ -1206,16 +1190,9 @@ buildPerPointConnectivity() {
     using ExecutionResource = typename RAJA::resources::get_resource<ExecutionPolicy>::type;
     constexpr auto executionSpace = std::is_same_v<ExecutionResource, camp::resources::Host> ?
                                     chai::CPU : chai::GPU;
-    buildViews.move(executionSpace);
-#ifdef SPHERAL_UNIFIED_MEMORY
-    auto* edgeKeyData = edgeKeyView.data();
-    auto* edgeNeighborData = edgeNeighborView.data();
-    auto* bucketOffsetData = bucketOffsetView.data();
-#else
-    auto* edgeKeyData = edgeKeyView.data(executionSpace);
-    auto* edgeNeighborData = edgeNeighborView.data(executionSpace);
-    auto* bucketOffsetData = bucketOffsetView.data(executionSpace);
-#endif
+    auto* edgeKeyData = GPUUtils::data(edgeKeyView, executionSpace);
+    auto* edgeNeighborData = GPUUtils::data(edgeNeighborView, executionSpace);
+    auto* bucketOffsetData = GPUUtils::data(bucketOffsetView, executionSpace);
     RAJA::sort_pairs<ExecutionPolicy>(RAJA::make_span(edgeKeyData, edgeKeys.size()),
                                       RAJA::make_span(edgeNeighborData, edgeNeighbors.size()));
     RAJA::inclusive_scan_inplace<ExecutionPolicy>(
