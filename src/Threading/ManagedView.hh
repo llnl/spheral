@@ -41,6 +41,10 @@ public:
     }
   }
 
+  void discard() override {
+    if constexpr (requires { mView.discard(); }) mView.discard();
+  }
+
   void free() override {
     if constexpr (requires { mView.free(); }) mView.free();
   }

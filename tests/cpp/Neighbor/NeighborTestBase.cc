@@ -600,7 +600,11 @@ public:
     }
 
     ConnectivityMap<Dimension> connectivity(*dataBase, false, false, false);
+    const auto pairStorage = connectivity.nodePairListPtr();
+    const auto pairGeneration = pairStorage->generation();
     connectivity.template rebuildForExecutionPolicy<ExecPolicy>(false, false, false);
+    EXPECT_EQ(connectivity.nodePairListPtr().get(), pairStorage.get());
+    EXPECT_GT(connectivity.nodePairList().generation(), pairGeneration);
     std::vector<NodePairIdxType> result(connectivity.nodePairList().begin(),
                                         connectivity.nodePairList().end());
     std::sort(answer.begin(), answer.end());

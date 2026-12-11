@@ -56,6 +56,7 @@ public:
   // Generic lifecycle methods for all stored View types
   void move(chai::ExecutionSpace space);
   void touch(chai::ExecutionSpace space);
+  void discard();
   void free();
 
   // No copying or assignment

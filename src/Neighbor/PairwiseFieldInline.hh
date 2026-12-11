@@ -27,6 +27,7 @@ template<typename Dimension, typename Value, size_t numElements>
 PairwiseField<Dimension, Value, numElements>::PairwiseField(std::shared_ptr<NodePairList> pairsPtr):
   PairwiseFieldView<Value, numElements>(),
   mPairsPtr(pairsPtr),
+  mPairGeneration(pairsPtr ? pairsPtr->generation() : 0u),
   mArray() {
   if (auto p = mPairsPtr.lock()) {
     mArray.resize(numElements * p->size());
@@ -46,7 +47,9 @@ inline
 PairwiseField<Dimension, Value, numElements>::PairwiseField(const PairwiseField& rhs):
   PairwiseFieldView<Value, numElements>(),
   mPairsPtr(rhs.mPairsPtr),
+  mPairGeneration(rhs.mPairGeneration),
   mArray(rhs.mArray) {
+  REQUIRE(rhs.valid());
   assignDataSpan();
   DEBUG_LOG << "PairwiseField::copy : " << rhs.mArray.data() << " -> " << mArray.data() << " : " << rhs.mSpan.data() << " -> " << mSpan.data();
 }
@@ -73,7 +76,9 @@ PairwiseField<Dimension, Value, numElements>::operator=(const PairwiseField& rhs
     // mSpan aliases mArray, so release it before vector assignment can
     // invalidate the backing allocation.
     releaseDataSpan();
+    REQUIRE(rhs.valid());
     mPairsPtr = rhs.mPairsPtr;
+    mPairGeneration = rhs.mPairGeneration;
     mArray = rhs.mArray;
     assignDataSpan();
   }
@@ -89,7 +94,7 @@ inline
 typename PairwiseField<Dimension, Value, numElements>::const_reference
 PairwiseField<Dimension, Value, numElements>::operator()(const NodePairIdxType& x) const {
   auto p = mPairsPtr.lock();
-  if (!p) {
+  if (!p or p->generation() != mPairGeneration) {
     VERIFY2(false, "PairwiseField ERROR: attempt to index with invalid pair " << x);
   }
   return Accessor::at(mArray, p->index(x));
@@ -100,7 +105,7 @@ inline
 typename PairwiseField<Dimension, Value, numElements>::reference
 PairwiseField<Dimension, Value, numElements>::operator()(const NodePairIdxType& x) {
   auto p = mPairsPtr.lock();
-  if (!p) {
+  if (!p or p->generation() != mPairGeneration) {
     VERIFY2(false, "PairwiseField ERROR: attempt to index with invalid pair " << x);
   }
   return Accessor::at(mArray, p->index(x));
@@ -114,10 +119,33 @@ inline
 const NodePairList&
 PairwiseField<Dimension, Value, numElements>::pairs() const {
   auto p = mPairsPtr.lock();
-  if (!p) {
+  if (!p or p->generation() != mPairGeneration) {
     VERIFY2(false, "Orphaned PairwiseField without NodePairList");
   }
   return *p;
+}
+
+//------------------------------------------------------------------------------
+// Is this field still associated with the topology for which it was created?
+//------------------------------------------------------------------------------
+template<typename Dimension, typename Value, size_t numElements>
+inline
+bool
+PairwiseField<Dimension, Value, numElements>::valid() const {
+  const auto p = mPairsPtr.lock();
+  return p and p->generation() == mPairGeneration;
+}
+
+//------------------------------------------------------------------------------
+// Equality
+//------------------------------------------------------------------------------
+template<typename Dimension, typename Value, size_t numElements>
+inline
+bool
+PairwiseField<Dimension, Value, numElements>::operator==(const PairwiseField& rhs) const {
+  REQUIRE(valid());
+  REQUIRE(rhs.valid());
+  return mPairsPtr.lock() == rhs.mPairsPtr.lock() and mArray == rhs.mArray;
 }
 
 //------------------------------------------------------------------------------

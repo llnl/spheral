@@ -120,6 +120,7 @@ public:
   SPHERAL_HOST        void move(chai::ExecutionSpace space);
   SPHERAL_HOST_DEVICE void shallowCopy(FieldView const& other) const;
   SPHERAL_HOST        void touch(chai::ExecutionSpace space);
+  SPHERAL_HOST        void discard();
   //..........................................................................
 
 protected:

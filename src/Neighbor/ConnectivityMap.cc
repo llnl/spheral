@@ -687,7 +687,8 @@ computeConnectivity() {
     mNodeTraversalIndices.clear();
     mIntersectionConnectivity.clear();
     mNumNeighbors = mDataBase.newGlobalFieldList(size_t(0u), "Number of neighbors");
-    mNodePairListPtr = std::make_shared<NodePairList>();
+    if (not mNodePairListPtr) mNodePairListPtr = std::make_shared<NodePairList>();
+    mNodePairListPtr->invalidate();
     return;
   }
   const auto& neighborVariant = mDataBase.neighbor();
@@ -765,24 +766,39 @@ computeConnectivityImpl(const NeighborType& neighbor) {
   using MasterNeighborExecutionPolicy = std::conditional_t<NeighborViewType::parallelMasterNeighborIteration,
                                                            ExecutionPolicy,
                                                            RAJA::seq_exec>;
-  ViewManager<Dimension> workViews;
-  const auto work = workViews.fields(mDataBase.globalWork());
+  ViewManager<Dimension> numNeighborViews;
+  auto numNeighbors = numNeighborViews.refFields(mNumNeighbors);
   auto pairCapacity = std::max(size_t(1u),
                                mNodePairListPtr ?
                                mNodePairListPtr->capacity() :
                                size_t(mDataBase.numNodes() * mDataBase.maxNodesPerSmoothingScale() / 2.0));
-  // Replacing the list invalidates PairwiseFields tied to the old connectivity.
-  // Its backing vector remains at capacity while the valid size is determined
-  // on device.
-  mNodePairListPtr = std::make_shared<NodePairList>();
-  mNodePairListPtr->resizeCapacity(pairCapacity);
+  // Preserve the managed allocation between rebuilds, while invalidating any
+  // PairwiseFields associated with the previous topology.
+  if (not mNodePairListPtr) mNodePairListPtr = std::make_shared<NodePairList>();
+  mNodePairListPtr->invalidate();
+  if (mNodePairListPtr->capacity() != pairCapacity) {
+    mNodePairListPtr->resizeCapacity(pairCapacity);
+  }
   bool outputFits = false;
-  bool recordWork = true;
 
   while (not outputFits) {
     if (mNodePairListPtr->capacity() != pairCapacity) {
       mNodePairListPtr->resizeCapacity(pairCapacity);
     }
+    // Both outputs are completely regenerated on every attempt.  In
+    // particular, retrying after pair-capacity overflow must not retain the
+    // counts accumulated by the failed attempt.
+    mNodePairListPtr->discard();
+    numNeighborViews.discard();
+    for (auto iNodeList = 0u; iNodeList < numNodeLists; ++iNodeList) {
+      const auto numNodes = nodeLists[iNodeList]->numNodes();
+      RAJA::forall<ExecutionPolicy>(TRS_UINT(0u, numNodes),
+      [=] SPHERAL_HOST_DEVICE (const size_t i) {
+        numNeighbors(iNodeList, i) = 0u;
+      });
+    }
+    GPU_ERROR_CHECK
+
     std::vector<size_t> pairCountStorage(1u, 0u);
     auto pairView = mNodePairListPtr->capacityView();
     typename NeighborViewType::template ContainerView<size_t> pairCountView;
@@ -798,10 +814,6 @@ computeConnectivityImpl(const NeighborType& neighbor) {
       [=] SPHERAL_HOST_DEVICE (const size_t groupIndex) {
         const auto numMembers = neighborView.numMasters(groupIndex);
         if (numMembers == 0u) return;
-
-#ifndef SPHERAL_ENABLE_GPU
-        const auto start = Timing::currentTime();
-#endif
 
         neighborView.forEachMasterNeighbor(groupIndex, position, H, ghostConnectivity,
         [=] SPHERAL_HOST_DEVICE (const NodeID jnode) {
@@ -829,29 +841,12 @@ computeConnectivityImpl(const NeighborType& neighbor) {
                 if (pairIndex < pairView.size()) {
                   pairView[pairIndex] = NodePairIdxType(i, iNodeList, j, jNodeList);
                 }
+                RAJA::atomicAdd<RAJA::auto_atomic>(&numNeighbors(iNodeList, i), size_t(1u));
+                RAJA::atomicAdd<RAJA::auto_atomic>(&numNeighbors(jNodeList, j), size_t(1u));
               }
             }
           }
         });
-
-#ifndef SPHERAL_ENABLE_GPU
-        if (recordWork) {
-          size_t numInternalMasters = 0u;
-          for (auto imaster = 0u; imaster < numMembers; ++imaster) {
-            const auto inode = neighborView.master(groupIndex, imaster);
-            if (ghostConnectivity or inode.second < neighborView.firstGhostNode(inode.first)) ++numInternalMasters;
-          }
-          if (numInternalMasters > 0u) {
-            const auto workPerMaster = Timing::difference(start, Timing::currentTime())/numInternalMasters;
-            for (auto imaster = 0u; imaster < numMembers; ++imaster) {
-              const auto inode = neighborView.master(groupIndex, imaster);
-              if (ghostConnectivity or inode.second < neighborView.firstGhostNode(inode.first)) {
-                work(inode.first, inode.second) += workPerMaster;
-              }
-            }
-          }
-        }
-#endif
       });
       GPU_ERROR_CHECK
       GPUUtils::move(pairCountView, chai::CPU);
@@ -865,7 +860,6 @@ computeConnectivityImpl(const NeighborType& neighbor) {
     } else {
       pairCapacity = std::max(numNodePairs, size_t(1.1*pairCapacity));
     }
-    recordWork = false;
   }
 
   // Verify that the master groups cover each requested node exactly once.
@@ -899,13 +893,14 @@ computeConnectivityImpl(const NeighborType& neighbor) {
     using ExecutionResource = typename RAJA::resources::get_resource<ExecutionPolicy>::type;
     constexpr auto executionSpace = std::is_same_v<ExecutionResource, camp::resources::Host> ?
                                     chai::CPU : chai::GPU;
-    using SortKey = NodePairIdxType::HashType;
-    std::vector<SortKey> pairSortKeys(numNodePairs);
-    typename NeighborViewType::template ContainerView<SortKey> pairSortKeyView;
-    GPUUtils::initMAView(pairSortKeyView, pairSortKeys);
+    if (mPairSortKeys.size() < numNodePairs) {
+      GPUUtils::freeMAView(mPairSortKeyView);
+      mPairSortKeys.resize(numNodePairs);
+      GPUUtils::initMAView(mPairSortKeyView, mPairSortKeys);
+    }
+    GPUUtils::discard(mPairSortKeyView);
+    const auto pairSortKeyView = mPairSortKeyView;
     auto sortPairView = mNodePairListPtr->view();
-    ViewManager<Dimension> sortViews;
-    sortViews.enroll(pairSortKeyView);
 
     if (domainDecompIndependent) {
       auto decompositionKeys = decompositionKeyViews.refFields(mKeys);
@@ -935,27 +930,13 @@ computeConnectivityImpl(const NeighborType& neighbor) {
     }
     GPU_ERROR_CHECK
 
-    auto* pairSortKeyData = GPUUtils::data(pairSortKeyView, executionSpace);
+    auto* pairSortKeyData = GPUUtils::data(mPairSortKeyView, executionSpace);
     auto* sortPairData = GPUUtils::data(sortPairView, executionSpace);
-    RAJA::sort_pairs<ExecutionPolicy>(RAJA::make_span(pairSortKeyData, pairSortKeys.size()),
+    RAJA::sort_pairs<ExecutionPolicy>(RAJA::make_span(pairSortKeyData, numNodePairs),
                                       RAJA::make_span(sortPairData, numNodePairs));
     GPU_ERROR_CHECK
-    sortViews.free();
   }
   TIME_END("ConnectivityMap_sortNodePairs");
-
-  // Build the number of neighbors per point.  Multiple pairs can share either
-  // endpoint, so these increments must be atomic for parallel policies.
-  ViewManager<Dimension> numNeighborViews;
-  auto numNeighbors = numNeighborViews.refFields(mNumNeighbors);
-  const auto pairs = mNodePairListPtr->view();
-  RAJA::forall<ExecutionPolicy>(TRS_UINT(0u, pairs.size()),
-  [=] SPHERAL_HOST_DEVICE (const size_t pairIndex) {
-    const auto& pair = pairs[pairIndex];
-    RAJA::atomicAdd<RAJA::auto_atomic>(&numNeighbors(pair.i_list, pair.i_node), size_t(1u));
-    RAJA::atomicAdd<RAJA::auto_atomic>(&numNeighbors(pair.j_list, pair.j_node), size_t(1u));
-  });
-  GPU_ERROR_CHECK
 
   // numNeighborsForNode() is a legacy host API which indexes the FieldList
   // directly, bypassing its managed view.  Keep the host backing Fields

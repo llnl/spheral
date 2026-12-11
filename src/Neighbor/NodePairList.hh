@@ -43,6 +43,9 @@ public:
   // The storage capacity can exceed the number of valid pairs while pairs are
   // generated on device.  Resizing capacity discards the current contents.
   size_t capacity() const                                   { return mNodePairList.size(); }
+  size_t generation() const                                 { return mGeneration; }
+  void invalidate();
+  void discard();
   void resizeCapacity(size_t capacity);
   void setSize(size_t size);
   NodePairListView capacityView()                           { return NodePairListView(mData, capacity()); }
@@ -82,6 +85,7 @@ public:
   template<typename InputIterator>
   iterator insert(const_iterator pos, InputIterator first, InputIterator last) {
     prepareHostWrite();
+    ++mGeneration;
     const auto offset = std::distance(mNodePairList.cbegin(), pos);
     releaseView();
     mNodePairList.resize(mSize);
@@ -137,6 +141,7 @@ private:
   void releaseView();
   ContainerType mNodePairList;
   mutable std::unordered_map<NodePairIdxType, size_t> mPair2Index;  // mutable for lazy evaluation in index
+  size_t mGeneration{0u};
 };
 
 }

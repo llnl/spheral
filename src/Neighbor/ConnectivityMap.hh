@@ -45,7 +45,7 @@ public:
                   const bool buildGhostConnectivity,
                   const bool buildOverlapConnectivity,
                   const bool buildIntersectionConnectivity);
-  ~ConnectivityMap() = default;
+  ~ConnectivityMap() { GPUUtils::freeMAView(mPairSortKeyView); }
 
   // Rebuild for a given set of NodeLists.
   void rebuild(const bool computeGhostConnectivity,
@@ -201,6 +201,11 @@ private:
 
   // List of Node connection pairs.
   std::shared_ptr<NodePairList> mNodePairListPtr;
+
+  // Persistent device-capable scratch used to sort the logical pair prefix.
+  using SortKey = NodePairIdxType::HashType;
+  std::vector<SortKey> mPairSortKeys;
+  GPUUtils::SpanType<SortKey> mPairSortKeyView;
 
   // Same for overlap connectivity.
   using ConnectivityStorageType = std::vector<std::vector<std::vector<size_t>>>;

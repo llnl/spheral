@@ -125,6 +125,9 @@ void move(SpanType& a_ma, chai::ExecutionSpace space) { a_ma.move(space); }
 template<typename SpanType>
 void touch(SpanType& a_ma, chai::ExecutionSpace space) { a_ma.registerTouch(space); }
 
+template<typename SpanType>
+void discard(SpanType& a_ma) { a_ma.reset(); }
+
 #else // SPHERAL_UNIFIED_MEMORY enabled
 
 template<typename SpanType, typename ContainerType>
@@ -138,6 +141,9 @@ void move(SpanType& a_ma, chai::ExecutionSpace /*space*/) { }
 
 template<typename SpanType>
 void touch(SpanType& a_ma, chai::ExecutionSpace /*space*/) { }
+
+template<typename SpanType>
+void discard(SpanType& /*a_ma*/) { }
 
 #endif
 

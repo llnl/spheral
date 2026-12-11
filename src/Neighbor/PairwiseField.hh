@@ -55,20 +55,14 @@ public:
   reference       operator()(const NodePairIdxType& x);
 
   // Iterators
-  const_iterator begin() const                                  { REQUIRE(!mPairsPtr.expired()); return const_iterator(mArray.data()); }
-  const_iterator end() const                                    { REQUIRE(!mPairsPtr.expired()); return const_iterator(mArray.empty() ? mArray.data() : mArray.data() + mArray.size()); }
+  const_iterator begin() const                                  { REQUIRE(valid()); return const_iterator(mArray.data()); }
+  const_iterator end() const                                    { REQUIRE(valid()); return const_iterator(mArray.empty() ? mArray.data() : mArray.data() + mArray.size()); }
 
-  iterator begin()                                              { REQUIRE(!mPairsPtr.expired()); return iterator(mArray.data()); }
-  iterator end()                                                { REQUIRE(!mPairsPtr.expired()); return iterator(mArray.empty() ? mArray.data() : mArray.data() + mArray.size()); }
+  iterator begin()                                              { REQUIRE(valid()); return iterator(mArray.data()); }
+  iterator end()                                                { REQUIRE(valid()); return iterator(mArray.empty() ? mArray.data() : mArray.data() + mArray.size()); }
 
   // Comparators
-  bool operator==(const PairwiseField& rhs) const {
-    const auto lhsPairs = mPairsPtr.lock();
-    const auto rhsPairs = rhs.mPairsPtr.lock();
-    REQUIRE(lhsPairs);
-    REQUIRE(rhsPairs);
-    return lhsPairs == rhsPairs and mArray == rhs.mArray;
-  }
+  bool operator==(const PairwiseField& rhs) const;
   bool operator!=(const PairwiseField& rhs) const               { return not (*this == rhs); }
 
   // Other methods
@@ -81,8 +75,10 @@ private:
   //--------------------------- Private Interface ---------------------------//
   using ViewType::mSpan;
   std::weak_ptr<NodePairList> mPairsPtr;
+  size_t mPairGeneration{0u};
   ContainerType mArray;
 
+  bool valid() const;
   void releaseDataSpan();
   void assignDataSpan();
 };

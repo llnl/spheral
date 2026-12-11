@@ -517,6 +517,18 @@ touch(chai::ExecutionSpace space) {
 #endif
 }
 
+//------------------------------------------------------------------------------
+// Discard the current values without releasing the backing allocation.
+//------------------------------------------------------------------------------
+template<typename Dimension, typename DataType>
+SPHERAL_HOST
+inline
+void
+FieldView<Dimension, DataType>::
+discard() {
+  GPUUtils::discard(mDataSpan);
+}
+
 //****************************** Global Functions ******************************
 //------------------------------------------------------------------------------
 // Output (ostream) operator.

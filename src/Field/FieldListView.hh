@@ -113,6 +113,7 @@ public:
   SPHERAL_HOST_DEVICE value_type* data() const;
   SPHERAL_HOST        value_type* data(chai::ExecutionSpace space, bool do_move = true) const;
   SPHERAL_HOST        void touch(chai::ExecutionSpace space, bool recursive = true);
+  SPHERAL_HOST        void discard();
   //..........................................................................
 
 private:

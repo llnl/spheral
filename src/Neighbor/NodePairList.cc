@@ -32,11 +32,24 @@ NodePairList::computeLookup() const {
 // Data operations
 //------------------------------------------------------------------------------
 void
-NodePairList::clear() {
-  releaseView();
-  mNodePairList.clear();
+NodePairList::invalidate() {
+  ++mGeneration;
   mSize = 0u;
   mPair2Index.clear();
+}
+
+void
+NodePairList::discard() {
+  GPUUtils::discard(mData);
+  mSize = 0u;
+  mPair2Index.clear();
+}
+
+void
+NodePairList::clear() {
+  invalidate();
+  releaseView();
+  mNodePairList.clear();
 }
 
 //------------------------------------------------------------------------------
@@ -61,6 +74,7 @@ NodePairList::NodePairList(std::vector<NodePairIdxType>&& vals) noexcept :
 // Fill function
 //------------------------------------------------------------------------------
 void NodePairList::fill(const std::vector<NodePairIdxType>& vals) {
+  invalidate();
   releaseView();
   mNodePairList = vals;
   mSize = mNodePairList.size();
@@ -84,6 +98,7 @@ NodePairList::NodePairList(const NodePairList& rhs) :
 //------------------------------------------------------------------------------
 NodePairList& NodePairList::operator=(const NodePairList& rhs) {
   if (this != &rhs) {
+    invalidate();
     releaseView();
     rhs.prepareHostRead();
     mNodePairList.assign(rhs.mNodePairList.begin(), rhs.mNodePairList.begin() + rhs.mSize);

@@ -149,6 +149,18 @@ ViewManager<Dimension>::touch(chai::ExecutionSpace space) {
 }
 
 //------------------------------------------------------------------------------
+// Discard current values before a complete overwrite.
+//------------------------------------------------------------------------------
+template<typename Dimension>
+inline
+void
+ViewManager<Dimension>::discard() {
+  for (auto& vptr: mViewPtrs) {
+    vptr->discard();
+  }
+}
+
+//------------------------------------------------------------------------------
 // Free storage owned by managed views which support explicit deallocation.
 //------------------------------------------------------------------------------
 template<typename Dimension>

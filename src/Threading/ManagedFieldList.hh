@@ -32,6 +32,7 @@ public:
 
   void move(chai::ExecutionSpace space) override  { mView.move(space); }
   void touch(chai::ExecutionSpace space) override { mView.touch(space); }
+  void discard() override                         { mView.discard(); }
   void free() override                            { }
 
 private:

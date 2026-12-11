@@ -573,4 +573,18 @@ touch(chai::ExecutionSpace space, bool recursive) {
 #endif
 }
 
+//------------------------------------------------------------------------------
+// Discard the Field data before complete overwrite.  Keep mFieldViews itself:
+// it contains the metadata needed to locate each nested Field allocation.
+//------------------------------------------------------------------------------
+template<typename Dimension, typename DataType>
+SPHERAL_HOST
+inline
+void
+FieldListView<Dimension, DataType>::
+discard() {
+  auto* const fieldViews = GPUUtils::data(mFieldViews, chai::CPU);
+  for (auto i = 0u; i < mFieldViews.size(); ++i) fieldViews[i].discard();
+}
+
 }

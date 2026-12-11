@@ -31,6 +31,7 @@ public:
   // are why we have this class so we can call them virtually
   virtual void move(chai::ExecutionSpace space) = 0;
   virtual void touch(chai::ExecutionSpace space) = 0;
+  virtual void discard() = 0;
   virtual void free() = 0;
 };
 
