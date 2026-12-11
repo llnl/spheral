@@ -50,7 +50,7 @@ class SpheralTPL:
         parser.add_argument("--dry-run", action="store_true",
                             help="Use to do everything but actually install. For testing purposes.")
         parser.add_argument("--id", type=str, default=None,
-                            help="ID string to postfix an initconfig file.")
+                            help="ID string to postfix an initconfig file. Ignored for dev-pkg.")
         parser.add_argument("--debug-build", action="store_true",
                             help="Adds the --keep-stage flag to spack for doing debug builds of TPLs")
         parser.add_argument("--dev-pkg", action="store_true",
@@ -362,23 +362,23 @@ class SpheralTPL:
         host_config_file = spack_spheral.cache_name
         # If using --id, preserve original host config file
         mod_host_config = False
-        if (self.args.id and os.path.exists(host_config_file)):
-            # Avoid overwriting existing host config file
-            shutil.copyfile(host_config_file, "orig"+host_config_file)
-            mod_host_config = True
         if (self.args.dev_pkg):
             self.spack_env.install_specs([self.spack_spec],
-                                         package_use_cache=False,
-                                         dependencies_cache_only=True,
+                                         root_policy="source_only",
+                                         dependencies_policy="cache_only",
                                          unsigned=True,
                                          **default_install_args)
         else:
+            if (self.args.id and os.path.exists(host_config_file)):
+                # Avoid overwriting existing host config file
+                shutil.copyfile(host_config_file, "orig"+host_config_file)
+                mod_host_config = True
             if (self.args.debug_build):
                 default_install_args.update(dict(keep_stage=True))
             if (self.args.dry_run):
                 default_install_args.update(dict(fake=True))
             self.spack_env.install_specs([self.spack_spec], **default_install_args)
-        if (self.args.ci_run):
+        if (self.args.ci_run or self.args.dev_pkg):
             shutil.copyfile(host_config_file, "gitlab.cmake")
             host_config_file = "gitlab.cmake"
         if (mod_host_config):
@@ -427,7 +427,7 @@ class SpheralTPL:
             print(info_cmd("spheral"))
             sys.exit(0)
         # Check if any files in scripts/spack are newer than the spack.lock
-        if (not self.args.clean):
+        if (not self.args.clean and not self.args.dev_pkg):
             self.args.clean = self.check_lock_file()
         if (self.args.spec):
             # If --spec is given, install TPLs and create host config file

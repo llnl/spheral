@@ -16,8 +16,6 @@ The Spheral release process typically involves the following sequence of steps:
 
 	set(SPHERAL_VERSION YYYY.MM.pp)
 
-     See :ref:`semver-label` for a description of the version numbering scheme
-     we use.
   #. When the release candidate branch is ready, make a PR for it to be merged
      into the **main branch.** When it is approved and all CI checks pass,
      merge the release candidate branch into the Spheral main branch.

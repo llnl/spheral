@@ -1,4 +1,4 @@
-Version vYYYY.MM.p -- Release date YYYY-MM-DD
+Version v2026.12.0 -- Release date 2026-12-10
 ==============================================
   * Important Notes:
 

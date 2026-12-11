@@ -20,7 +20,7 @@ run_cmd() {
 
 # Also creates a tar file called spack-dev-pkg.tar.gz containing:
 # spack
-# packages
+# the spack packages repo
 ###############################################################################
 ###############################################################################
 
@@ -64,8 +64,11 @@ echo $SPACK_CACHE_DIR
 mkdir -p $RESOURCE_DIR
 
 # Copy the SPHERAL_PIP_CACHE_DIR into resource.
-mkdir -p $RESOURCE_DIR/pip_cache
-cp -a $SPHERAL_PIP_CACHE_DIR/. $RESOURCE_DIR/pip_cache
+mkdir -p "$RESOURCE_DIR/pip_cache" || exit 1
+cp -a "$SPHERAL_PIP_CACHE_DIR/." "$RESOURCE_DIR/pip_cache/" || {
+    echo "Failed to copy pip cache from $SPHERAL_PIP_CACHE_DIR" >&2
+    exit 1
+}
 
 # tpl-manager --dev-pkg does the following:
 # Creates a local Spack repo
