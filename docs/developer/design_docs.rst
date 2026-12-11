@@ -9,5 +9,6 @@ Welcome to Spheral's design documentation. This documentation is a work in progr
 
    design/architecture.rst
    design/python_module_install.rst
+   design/python_binding_lto.rst
 
 
