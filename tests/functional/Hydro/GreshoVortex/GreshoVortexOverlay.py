@@ -57,8 +57,6 @@ commandLine(
     filter = 0.0,  # For CRKSPH
     KernelConstructor = NBSplineKernel,
     order = 5,
-    Qconstructor = MonaghanGingoldViscosity,
-    #Qconstructor = TensorMonaghanGingoldViscosity,
     boolReduceViscosity = False,
     nhQ = 5.0,
     nhL = 10.0,
@@ -129,25 +127,24 @@ assert not(boolReduceViscosity and boolCullenViscosity)
 # Decide on our hydro algorithm.
 if SVPH:
     if ASPH:
-        HydroConstructor = ASVPHFacetedHydro
+        HydroConstructor = Spheral.ASVPH
     else:
-        HydroConstructor = SVPHFacetedHydro
+        HydroConstructor = Spheral.SVPH
 elif CRKSPH:
-    Qconstructor = LimitedMonaghanGingoldViscosity
     if ASPH:
-        HydroConstructor = ACRKSPHHydro
+        HydroConstructor = Spheral.ACRKSPH
     else:
-        HydroConstructor = CRKSPHHydro
+        HydroConstructor = Spheral.CRKSPH
 elif PSPH:
     if ASPH:
-        HydroConstructor = APSPHHydro
+        HydroConstructor = Spheral.PASPH
     else:
-        HydroConstructor = PSPHHydro
+        HydroConstructor = Spheral.PSPH
 else:
     if ASPH:
-        HydroConstructor = ASPHHydro
+        HydroConstructor = Spheral.ASPH
     else:
-        HydroConstructor = SPHHydro
+        HydroConstructor = Spheral.SPH
 
 #-------------------------------------------------------------------------------
 # Build our directory paths.
@@ -159,7 +156,7 @@ densityUpdateLabel = {IntegrateDensity : "IntegrateDensity",
                       VoronoiCellDensity : "VoronoiCellDensity"}
 baseDir = os.path.join(dataDir,
                        HydroConstructor.__name__,
-                       Qconstructor.__name__,
+                       "defaultQ",
                        KernelConstructor.__name__,
                        "Cl=%g_Cq=%g" % (Cl, Cq),
                        densityUpdateLabel[densityUpdate],

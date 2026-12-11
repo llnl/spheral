@@ -39,7 +39,6 @@ commandLine(problem = "planar",     # one of (planar, cylindrical, spherical)
             PSPH = False,
             SPH = True,       # Choose the H advancement
             evolveTotalEnergy = False,  # Only for SPH variants -- evolve total rather than specific energy
-            Qconstructor = MonaghanGingoldViscosity,
             boolReduceViscosity = False,
             HopkinsConductivity = False,     # For PSPH
             nhQ = 5.0,
@@ -96,7 +95,6 @@ commandLine(problem = "planar",     # one of (planar, cylindrical, spherical)
             vizDerivs = False,
             HUpdate = IdealH,
             correctionOrder = LinearOrder,
-            QcorrectionOrder = LinearOrder,
             volumeType = RKSumVolume,
             densityUpdate = RigorousSumDensity, # VolumeScaledDensity,
             compatibleEnergy = True,
@@ -128,31 +126,30 @@ assert problem in ("planar", "cylindrical", "spherical")
 if CRKSPH:
    if solid:
       if SPH:
-         HydroConstructor = SolidCRKSPHHydro
+         HydroConstructor = Spheral.CRKSPH
       else:
-         HydroConstructor = SolidACRKSPHHydro
+         HydroConstructor = Spheral.ACRKSPH
    else:
       if SPH:
-         HydroConstructor = CRKSPHHydro
+         HydroConstructor = Spheral.CRKSPH
       else:
-         HydroConstructor = ACRKSPHHydro
-      Qconstructor = LimitedMonaghanGingoldViscosity
+         HydroConstructor = Spheral.ACRKSPH
       gradhCorrection = False
 else:
    if solid:
       if SPH:
-         HydroConstructor = SolidSPHHydro
+         HydroConstructor = Spheral.SPH
       else:
-         HydroConstructor = SolidASPHHydro
+         HydroConstructor = Spheral.ASPH
    else:
       if SPH:
-         HydroConstructor = SPHHydro
+         HydroConstructor = Spheral.SPH
       else:
-         HydroConstructor = ASPHHydro
+         HydroConstructor = Spheral.ASPH
 
 dataDir = os.path.join("dumps-%s-Sod-RZ" % problem,
                        HydroConstructor.__name__,
-                       Qconstructor.__name__,
+                       "defaultQ",
                        "nPerh=%f" % nPerh,
                        "compatibleEnergy=%s" % compatibleEnergy,
                        "Cullen=%s" % boolCullenViscosity,
@@ -326,41 +323,23 @@ output("db.numNodeLists")
 output("db.numFluidNodeLists")
 
 #-------------------------------------------------------------------------------
-# Construct the artificial viscosity.
-#-------------------------------------------------------------------------------
-q = Qconstructor(Cl, Cq)
-q.epsilon2 = epsilon2
-q.limiter = Qlimiter
-q.balsaraShearCorrection = balsaraCorrection
-q.QcorrectionOrder = QcorrectionOrder
-output("q")
-output("q.Cl")
-output("q.Cq")
-output("q.epsilon2")
-output("q.limiter")
-output("q.balsaraShearCorrection")
-
-#-------------------------------------------------------------------------------
 # Construct the hydro physics object.
 #-------------------------------------------------------------------------------
 if CRKSPH:
-    hydro = HydroConstructor(W = WT,
-                             Q = q,
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
                              filter = filter,
                              cfl = cfl,
                              useVelocityMagnitudeForDt = useVelocityMagnitudeForDt,
                              compatibleEnergyEvolution = compatibleEnergy,
                              evolveTotalEnergy = evolveTotalEnergy,
                              XSPH = XSPH,
-                             correctionOrder = correctionOrder,
-                             volumeType = volumeType,
+                             order = correctionOrder,
                              densityUpdate = densityUpdate,
                              HUpdate = HUpdate)
-    q.etaCritFrac = etaCritFrac
-    q.etaFoldFrac = etaFoldFrac
 else:
-    hydro = HydroConstructor(W = WT,
-                             Q = q,
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
                              filter = filter,
                              cfl = cfl,
                              useVelocityMagnitudeForDt = useVelocityMagnitudeForDt,
@@ -373,13 +352,31 @@ else:
                              XSPH = XSPH,
                              epsTensile = epsilonTensile,
                              nTensile = nTensile)
+#-------------------------------------------------------------------------------
+# Construct the artificial viscosity.
+#-------------------------------------------------------------------------------
+q = hydro.Q
+q.Cl = Cl
+q.Cq = Cq
+q.epsilon2 = epsilon2
+q.limiter = Qlimiter
+q.balsaraShearCorrection = balsaraCorrection
+if CRKSPH:
+    if etaCritFrac is not None:
+        q.etaCritFrac = etaCritFrac
+    if etaFoldFrac is not None:
+        q.etaFoldFrac = etaFoldFrac
+output("q")
+output("q.Cl")
+output("q.Cq")
+output("q.epsilon2")
+output("q.limiter")
+output("q.balsaraShearCorrection")
+
 output("hydro")
-output("hydro.kernel()")
-output("hydro.PiKernel()")
 output("hydro.cfl")
 output("hydro.compatibleEnergyEvolution")
 output("hydro.densityUpdate")
-output("hydro.HEvolution")
 
 packages = [hydro]
 

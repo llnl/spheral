@@ -54,7 +54,6 @@ commandLine(seed = "lattice",
             CRKSPH = False,
             PSPH = False,
             ASPH = False,     # Only for H evolution, not hydro algorithm
-            Qconstructor = MonaghanGingoldViscosity,
             correctionOrder = LinearOrder,
             densityUpdate = RigorousSumDensity, # VolumeScaledDensity,
             HUpdate = IdealH,
@@ -119,28 +118,27 @@ assert not(boolReduceViscosity and boolCullenViscosity)
 # Set the hydro choice.
 #-------------------------------------------------------------------------------
 if CRKSPH:
-    Qconstructor = LimitedMonaghanGingoldViscosity
     if ASPH:
-        HydroConstructor = ACRKSPHHydro
+        HydroConstructor = Spheral.ACRKSPH
     else:
-        HydroConstructor = CRKSPHHydro
+        HydroConstructor = Spheral.CRKSPH
 elif PSPH:
     if ASPH:
-        HydroConstructor = APSPHHydro
+        HydroConstructor = Spheral.PASPH
     else:
-        HydroConstructor = PSPHHydro
+        HydroConstructor = Spheral.PSPH
 else:
     if ASPH:
-        HydroConstructor = ASPHHydro
+        HydroConstructor = Spheral.ASPH
     else:
-        HydroConstructor = SPHHydro
+        HydroConstructor = Spheral.SPH
 
 #-------------------------------------------------------------------------------
 # Path names.
 #-------------------------------------------------------------------------------
 dataDir = os.path.join(dataRoot,
                        HydroConstructor.__name__,
-                       Qconstructor.__name__,
+                       "defaultQ",
                        "nperh=%4.2f" % nPerh,
                        "XSPH=%s" % XSPH,
                        "densityUpdate=%s" % densityUpdate,
@@ -266,9 +264,48 @@ output("db.numNodeLists")
 output("db.numFluidNodeLists")
 
 #-------------------------------------------------------------------------------
+# Construct the hydro physics object.
+#-------------------------------------------------------------------------------
+if CRKSPH:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             filter = filter,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             XSPH = XSPH,
+                             order = correctionOrder,
+                             densityUpdate = densityUpdate,
+                             HUpdate = HUpdate)
+elif PSPH:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             filter = filter,
+                             cfl = cfl,
+                             useVelocityMagnitudeForDt = useVelocityMagnitudeForDt,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             evolveTotalEnergy = evolveTotalEnergy,
+                             HopkinsConductivity = HopkinsConductivity,
+                             densityUpdate = densityUpdate,
+                             HUpdate = HUpdate,
+                             XSPH = XSPH)
+else:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             evolveTotalEnergy = evolveTotalEnergy,
+                             gradhCorrection = gradhCorrection,
+                             correctVelocityGradient = correctVelocityGradient,
+                             densityUpdate = densityUpdate,
+                             XSPH = XSPH,
+                             HUpdate = HEvolution)
+#-------------------------------------------------------------------------------
 # Construct the artificial viscosity.
 #-------------------------------------------------------------------------------
-q = Qconstructor(Cl, Cq, linearInExpansion)
+q = hydro.Q
+q.Cl = Cl
+q.Cq = Cq
+q.linearInExpansion = linearInExpansion
 q.epsilon2 = epsilon2
 q.limiter = Qlimiter
 q.balsaraShearCorrection = balsaraCorrection
@@ -292,50 +329,11 @@ output("gravity.coreRadius")
 output("gravity.origin")
 output("gravity.deltaPotentialFraction")
 
-#-------------------------------------------------------------------------------
-# Construct the hydro physics object.
-#-------------------------------------------------------------------------------
-if CRKSPH:
-    hydro = HydroConstructor(W = WT,
-                             Q = q,
-                             filter = filter,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             XSPH = XSPH,
-                             correctionOrder = correctionOrder,
-                             densityUpdate = densityUpdate,
-                             HUpdate = HUpdate)
-elif PSPH:
-    hydro = HydroConstructor(W = WT,
-                             Q = q,
-                             filter = filter,
-                             cfl = cfl,
-                             useVelocityMagnitudeForDt = useVelocityMagnitudeForDt,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             evolveTotalEnergy = evolveTotalEnergy,
-                             HopkinsConductivity = HopkinsConductivity,
-                             densityUpdate = densityUpdate,
-                             HUpdate = HUpdate,
-                             XSPH = XSPH)
-else:
-    hydro = HydroConstructor(W = WT, 
-                             Q = q,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             evolveTotalEnergy = evolveTotalEnergy,
-                             gradhCorrection = gradhCorrection,
-                             correctVelocityGradient = correctVelocityGradient,
-                             densityUpdate = densityUpdate,
-                             XSPH = XSPH,
-                             HUpdate = HEvolution)
 output("hydro")
-output("hydro.kernel()")
-output("hydro.PiKernel()")
 output("hydro.cfl")
 output("hydro.compatibleEnergyEvolution")
 output("hydro.XSPH")
 output("hydro.densityUpdate")
-output("hydro.HEvolution")
 
 packages = [hydro]
 

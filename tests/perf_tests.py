@@ -5,6 +5,7 @@
 import os
 import numpy as np
 from dataclasses import dataclass
+import inspect
 
 # General number of SPH nodes per core
 # 5k-10k nodes per core for 3d, 1k nodes per core for 2d
@@ -38,6 +39,10 @@ class TestParams:
         self.ncores = None
         self.gen_inp = None
         self.gen_ats_inp = None
+        if ("_" in self.test_name):
+            raise RuntimeError("Test names cannot have underscores")
+        if (any("_" in f for f in self.test_names())):
+            raise RuntimeError("Test variations cannot have underscores")
 
     def get_test_file(self, install_test_path):
         # Determine path to test files either tests/ or tests/spheral/tests
@@ -75,11 +80,15 @@ class TestParams:
         """
         import time
         self.set_gen_inputs()
+        cores_per_node = inspect.stack()[1].frame.f_globals["cores_per_node"]
         test_file = self.get_test_file(test_path)
         test_inps = []
         ats_args_0 = dict(script=test_file,
                           np=self.ncores,
                           nt=threads)
+        # One test per node when necessary
+        if (self.ncores and int(self.ncores*threads) == cores_per_node):
+            ats_args_0.update(nn=1)
         for tname, tt in self.test_vars.items():
             full_test_name = self.test_name + tname
             finps = f"--adiakData 'test_name: {full_test_name}, test_base: {self.test_name}, test_var: {tname}' {tt.test_inps} {self.gen_inp}"
@@ -234,10 +243,12 @@ class NOH3D(NOH2D):
 #---------------------------------------------------------------------------
 class EvalDerivs(TestParams):
     def __init__(self, ncores, nnodes):
-        # Overwrite certain ats options for GPU tests
+        # GPU test. Uses only 1 device.
         gpu_dict = dict(raja_test=True, np=1, nt=1, ngpu=1, nn=1)
-        raja_cpu_dict = dict(raja_test=True, np=int(ncores/8), nt=2)
-        cpu_dict = dict(raja_test=False, np=int(ncores/8), nt=2)
+        # Threaded test using RAJA SPH. Uses half of a node
+        raja_cpu_dict = dict(raja_test=True, np=int(ncores/8), nt=2, nn=1)
+        # Threaded non-RAJA test. Uses half of a node
+        cpu_dict = dict(raja_test=False, np=int(ncores/8), nt=2, nn=1)
         super().__init__("EVALDERIV",
                          "unit/SPH/evalDerivsRun.py",
                          {"SOLIDSPH60": PerfTest(test_inps="--nx 60 --solid True", ats_inps=cpu_dict),

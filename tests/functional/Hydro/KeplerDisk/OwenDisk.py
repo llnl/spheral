@@ -92,8 +92,6 @@ commandLine(asph = False,
             nTensile = 8,
             
             # Hydro
-            Qconstructor = MonaghanGingoldViscosity2d,
-            #Qconstructor = TensorMonaghanGingoldViscosity2d,
             KernelConstructor = NBSplineKernel,
             order = 5,
             boolReduceViscosity = False,
@@ -115,7 +113,6 @@ commandLine(asph = False,
             balsaraCorrection = False,
             epsilon2 = 1e-4,
             negligibleSoundSpeed = 1e-5,
-            csMultiplier = 0.1,
             correctionOrder = LinearOrder,
             hmin = 0.004,
             hmax = 0.5,
@@ -169,20 +166,19 @@ polytropicConstant = G0*M0/(3.0*Rc*sqrt(rho0))
 # Decide on our hydro algorithm.
 if SVPH:
     if ASPH:
-        HydroConstructor = ASVPHFacetedHydro
+        HydroConstructor = Spheral.ASVPH
     else:
-        HydroConstructor = SVPHFacetedHydro
+        HydroConstructor = Spheral.SVPH
 elif CRKSPH:
     if ASPH:
-        HydroConstructor = ACRKSPHHydro
+        HydroConstructor = Spheral.ACRKSPH
     else:
-        HydroConstructor = CRKSPHHydro
-    Qconstructor = LimitedMonaghanGingoldViscosity
+        HydroConstructor = Spheral.CRKSPH
 else:
     if ASPH:
-        HydroConstructor = ASPHHydro
+        HydroConstructor = Spheral.ASPH
     else:
-        HydroConstructor = SPHHydro
+        HydroConstructor = Spheral.SPH
 
 # Data output info.
 dataDir = "owen-%i" % n
@@ -344,21 +340,62 @@ output('db.numNodeLists')
 output('db.numFluidNodeLists')
 
 #-------------------------------------------------------------------------------
+# Construct the hydro physics object.
+#-------------------------------------------------------------------------------
+if SVPH:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             densityUpdate = densityUpdate,
+                             XSVPH = XSPH,
+                             linearConsistent = linearConsistent,
+                             generateVoid = False,
+                             HUpdate = HUpdate,
+                             fcentroidal = fcentroidal,
+                             fcellPressure = fcellPressure,
+                             xmin = (-2.0, -2.0),
+                             xmax = (3.0, 3.0))
+# xmin = Vector(x0 - 0.5*(x2 - x0), y0 - 0.5*(y2 - y0)),
+# xmax = Vector(x2 + 0.5*(x2 - x0), y2 + 0.5*(y2 - y0)))
+elif CRKSPH:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             filter = filter,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             XSPH = XSPH,
+                             densityUpdate = densityUpdate,
+                             order = correctionOrder,
+                             HUpdate = HUpdate)
+else:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             WPi = WTPi,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             gradhCorrection = gradhCorrection,
+                             XSPH = XSPH,
+                             densityUpdate = densityUpdate,
+                             HUpdate = HUpdate,
+                             epsTensile = epsilonTensile,
+                             nTensile = nTensile)
+#-------------------------------------------------------------------------------
 # Construct the artificial viscosity.
 #-------------------------------------------------------------------------------
-q = Qconstructor(Cl, Cq)
+q = hydro.Q
+q.Cl = Cl
+q.Cq = Cq
 q.limiter = Qlimiter
 q.balsaraShearCorrection = balsaraCorrection
 q.epsilon2 = epsilon2
 q.negligibleSoundSpeed = negligibleSoundSpeed
-q.csMultiplier = csMultiplier
 output('q')
 output('q.Cl')
 output('q.Cq')
 output('q.limiter')
 output('q.epsilon2')
 output('q.negligibleSoundSpeed')
-output('q.csMultiplier')
 output('q.balsaraShearCorrection')
 
 #-------------------------------------------------------------------------------
@@ -372,56 +409,10 @@ output("gravity.coreRadius")
 output("gravity.origin")
 output("gravity.deltaPotentialFraction")
 
-#-------------------------------------------------------------------------------
-# Construct the hydro physics object.
-#-------------------------------------------------------------------------------
-if SVPH:
-    hydro = HydroConstructor(W = WT, 
-                             Q = q,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             densityUpdate = densityUpdate,
-                             XSVPH = XSPH,
-                             linearConsistent = linearConsistent,
-                             generateVoid = False,
-                             HUpdate = HUpdate,
-                             fcentroidal = fcentroidal,
-                             fcellPressure = fcellPressure,
-                             xmin = Vector(-2.0, -2.0),
-                             xmax = Vector(3.0, 3.0))
-# xmin = Vector(x0 - 0.5*(x2 - x0), y0 - 0.5*(y2 - y0)),
-# xmax = Vector(x2 + 0.5*(x2 - x0), y2 + 0.5*(y2 - y0)))
-elif CRKSPH:
-    hydro = HydroConstructor(W = WT,
-                             WPi = WTPi, 
-                             Q = q,
-                             filter = filter,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             XSPH = XSPH,
-                             densityUpdate = densityUpdate,
-                             correctionOrder = correctionOrder,
-                             volumeType = volumeType,
-                             HUpdate = HUpdate)
-else:
-    hydro = HydroConstructor(W = WT,
-                             WPi = WTPi,
-                             Q = q,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             gradhCorrection = gradhCorrection,
-                             XSPH = XSPH,
-                             densityUpdate = densityUpdate,
-                             HUpdate = HUpdate,
-                             epsTensile = epsilonTensile,
-                             nTensile = nTensile)
 output("hydro")
-output("hydro.kernel()")
-output("hydro.PiKernel()")
 output("hydro.cfl")
 output("hydro.compatibleEnergyEvolution")
 output("hydro.densityUpdate")
-output("hydro.HEvolution")
 
 packages = [hydro]
 

@@ -32,8 +32,6 @@ commandLine(nx1 = 100,
 
             nPerh = 2.01,
 
-            Qconstructor = MonaghanGingoldViscosity,
-            #Qconstructor = TensorMonaghanGingoldViscosity,
             Cl = 0.0,
             Cq = 0.0,
             Qlimiter = False,
@@ -48,7 +46,6 @@ commandLine(nx1 = 100,
 
             SVPH = False,
             CRKSPH = False,
-            TSPH = False,
             IntegratorConstructor = CheapSynchronousRK2Integrator,
             steps = None,
             goalTime = 5.0,
@@ -145,34 +142,22 @@ output("db.numNodeLists")
 output("db.numFluidNodeLists")
 
 #-------------------------------------------------------------------------------
-# Construct the artificial viscosity.
-#-------------------------------------------------------------------------------
-q = Qconstructor(Cl, Cq)
-q.epsilon2 = epsilon2
-q.limiter = Qlimiter
-output("q")
-output("q.Cl")
-output("q.Cq")
-output("q.epsilon2")
-output("q.limiter")
-
-#-------------------------------------------------------------------------------
 # Construct the hydro physics object.
 #-------------------------------------------------------------------------------
 if SVPH:
-    hydro = SVPHFacetedHydro(W = WT, 
-                             Q = q,
+    hydro = Spheral.SVPH(dataBase = db,
+                             W = WT,
                              cfl = cfl,
                              compatibleEnergyEvolution = compatibleEnergy,
                              XSVPH = XSPH,
                              linearConsistent = linearConsistent,
                              densityUpdate = densityUpdate,
                              HUpdate = HEvolution,
-                             xmin = Vector(-100.0),
-                             xmax = Vector( 100.0))
+                             xmin = (-100.0,),
+                             xmax = (100.0,))
 elif CRKSPH:
-    hydro = CRKSPHHydro(W = WT, 
-                        Q = q,
+    hydro = Spheral.CRKSPH(dataBase = db,
+                        W = WT,
                         filter = filter,
                         cfl = cfl,
                         compatibleEnergyEvolution = compatibleEnergy,
@@ -181,16 +166,9 @@ elif CRKSPH:
                         HUpdate = HEvolution)
 #CRKSPH_mod = CRKSPH_mod_package()
 
-elif TSPH:
-    hydro = TaylorSPHHydro(W = WT, 
-                           Q = q,
-                           cfl = cfl,
-                           compatibleEnergyEvolution = compatibleEnergy,
-                           XSPH = XSPH,
-                           HUpdate = HEvolution)
 else:
-    hydro = SPHHydro(W = WT, 
-                     Q = q,
+    hydro = Spheral.SPH(dataBase = db,
+                     W = WT,
                      cfl = cfl,
                      compatibleEnergyEvolution = compatibleEnergy,
                      gradhCorrection = gradhCorrection,
@@ -199,6 +177,20 @@ else:
                      HUpdate = HEvolution,
                      epsTensile = epsilonTensile,
                      nTensile = nTensile)
+#-------------------------------------------------------------------------------
+# Construct the artificial viscosity.
+#-------------------------------------------------------------------------------
+q = hydro.Q
+q.Cl = Cl
+q.Cq = Cq
+q.epsilon2 = epsilon2
+q.limiter = Qlimiter
+output("q")
+output("q.Cl")
+output("q.Cq")
+output("q.epsilon2")
+output("q.limiter")
+
 output("hydro")
 
 #-------------------------------------------------------------------------------

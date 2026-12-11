@@ -41,7 +41,6 @@ commandLine(
     evolveTotalEnergy = False,       # Only for SPH variants -- evolve total rather than specific energy
 
     # Q
-    Qconstructor = MonaghanGingoldViscosity,
     Cl = 1.0,
     Cq = 1.0,
     linearInExpansion = False,
@@ -91,18 +90,17 @@ commandLine(
 assert not(boolReduceViscosity and boolCullenViscosity)
 
 if SVPH:
-    HydroConstructor = SVPHFacetedHydro
+    HydroConstructor = Spheral.SVPH
 elif CRKSPH:
-    HydroConstructor = CRKSPHHydro
-    Qconstructor = LimitedMonaghanGingoldViscosity
+    HydroConstructor = Spheral.CRKSPH
 elif PSPH:
-    HydroConstructor = PSPHHydro
+    HydroConstructor = Spheral.PSPH
 else:
-    HydroConstructor = SPHHydro
+    HydroConstructor = Spheral.SPH
 
 dataDir = os.path.join(dataDirBase, 
                        HydroConstructor.__name__,
-                       Qconstructor.__name__,
+                       "defaultQ",
                        "Cl=%g_Cq=%g" % (Cl, Cq),
                        "%i" % (nx),
                        "nPerh=%s" % nPerh)
@@ -187,14 +185,75 @@ output("db.numNodeLists")
 output("db.numFluidNodeLists")
 
 #-------------------------------------------------------------------------------
+# Construct the hydro physics object.
+#-------------------------------------------------------------------------------
+if SVPH:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             XSVPH = XSPH,
+                             linearConsistent = linearConsistent,
+                             generateVoid = False,
+                             densityUpdate = densityUpdate,
+                             HUpdate = HUpdate,
+                             xmin = (-100.0,),
+                             xmax = (100.0,))
+elif CRKSPH:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             filter = filter,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             evolveTotalEnergy = evolveTotalEnergy,
+                             XSPH = XSPH,
+                             order = correctionOrder,
+                             densityUpdate = densityUpdate,
+                             HUpdate = HUpdate)
+elif PSPH:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             filter = filter,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             evolveTotalEnergy = evolveTotalEnergy,
+                             HopkinsConductivity = HopkinsConductivity,
+                             densityUpdate = densityUpdate,
+                             correctVelocityGradient = correctVelocityGradient,
+                             HUpdate = HUpdate,
+                             XSPH = XSPH)
+else:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             evolveTotalEnergy = evolveTotalEnergy,
+                             gradhCorrection = gradhCorrection,
+                             densityUpdate = densityUpdate,
+                             HUpdate = HUpdate,
+                             XSPH = XSPH,
+                             correctVelocityGradient = correctVelocityGradient,
+                             epsTensile = epsilonTensile,
+                             nTensile = nTensile)
+#-------------------------------------------------------------------------------
 # Construct the artificial viscosity.
 #-------------------------------------------------------------------------------
 try:
-    q = Qconstructor(Cl, Cq, linearInExpansion)
+    q = hydro.Q
+    q.Cl = Cl
+    q.Cq = Cq
+    q.linearInExpansion = linearInExpansion
 except:
-    q = Qconstructor(Cl, Cq)
+    q = hydro.Q
+    q.Cl = Cl
+    q.Cq = Cq
 q.limiter = Qlimiter
 q.epsilon2 = epsilon2
+if CRKSPH:
+    if etaCritFrac is not None:
+        q.etaCritFrac = etaCritFrac
+    if etaFoldFrac is not None:
+        q.etaFoldFrac = etaFoldFrac
 output("q")
 output("q.Cl")
 output("q.Cq")
@@ -206,61 +265,6 @@ try:
 except:
     pass
 
-#-------------------------------------------------------------------------------
-# Construct the hydro physics object.
-#-------------------------------------------------------------------------------
-if SVPH:
-    hydro = HydroConstructor(W = WT, 
-                             Q = q,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             XSVPH = XSPH,
-                             linearConsistent = linearConsistent,
-                             generateVoid = False,
-                             densityUpdate = densityUpdate,
-                             HUpdate = HUpdate,
-                             xmin = Vector(-100.0),
-                             xmax = Vector( 100.0))
-elif CRKSPH:
-    hydro = HydroConstructor(W = WT, 
-                             Q = q,
-                             filter = filter,
-                             cfl = cfl,
-                             volumeType = volumeType,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             evolveTotalEnergy = evolveTotalEnergy,
-                             XSPH = XSPH,
-                             correctionOrder = correctionOrder,
-                             densityUpdate = densityUpdate,
-                             HUpdate = HUpdate)
-    q.etaCritFrac = etaCritFrac
-    q.etaFoldFrac = etaFoldFrac
-    q.QcorrectionOrder = correctionOrder
-elif PSPH:
-    hydro = HydroConstructor(W = WT,
-                             Q = q,
-                             filter = filter,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             evolveTotalEnergy = evolveTotalEnergy,
-                             HopkinsConductivity = HopkinsConductivity,
-                             densityUpdate = densityUpdate,
-                             correctVelocityGradient = correctVelocityGradient,
-                             HUpdate = HUpdate,
-                             XSPH = XSPH)
-else:
-    hydro = HydroConstructor(W = WT,
-                             Q = q,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             evolveTotalEnergy = evolveTotalEnergy,
-                             gradhCorrection = gradhCorrection,
-                             densityUpdate = densityUpdate,
-                             HUpdate = HUpdate,
-                             XSPH = XSPH,
-                             correctVelocityGradient = correctVelocityGradient,
-                             epsTensile = epsilonTensile,
-                             nTensile = nTensile)
 output("hydro")
 
 packages = [hydro]

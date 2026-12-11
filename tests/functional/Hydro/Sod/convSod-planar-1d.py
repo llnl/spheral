@@ -26,7 +26,6 @@ commandLine(nxlist = [20,40,80,160,320,640,1280],
             gammaGas = 5.0/3.0,
             mu = 1.0,
             
-            Qconstructor = MonaghanGingoldViscosity,
             boolReduceViscosity = False,
             nh = 5.0,
             aMin = 0.1,
@@ -53,7 +52,6 @@ commandLine(nxlist = [20,40,80,160,320,640,1280],
 
             SVPH = False,
             CRKSPH = False,
-            TSPH = False,
             IntegratorConstructor = CheapSynchronousRK2Integrator,
             dtverbose = False,
             steps = None,
@@ -92,9 +90,6 @@ assert numNodeLists in (1, 2)
 #-------------------------------------------------------------------------------
 # CRKSPH Switches to ensure consistency
 #-------------------------------------------------------------------------------
-if CRKSPH:
-    Qconstructor = LimitedMonaghanGingoldViscosity
-
 #-------------------------------------------------------------------------------
 # Check if the necessary output directories exist.  If not, create them.
 #-------------------------------------------------------------------------------
@@ -141,21 +136,9 @@ nodeSet = [nodes1, nodes2]
 
 
 for nx1 in nxlist:
-    nx2 = nx1/4
+    nx2 = nx1//4
     nodes1.numInternalNodes = 0
     nodes1.numGhostNodes = 0
-    #-------------------------------------------------------------------------------
-    # Construct the artificial viscosity.
-    #-------------------------------------------------------------------------------
-    q = Qconstructor(Cl, Cq)
-    q.limiter = Qlimiter
-    q.epsilon2 = epsilon2
-    output("q")
-    output("q.Cl")
-    output("q.Cq")
-    output("q.limiter")
-    output("q.epsilon2")
-    
     #-------------------------------------------------------------------------------
     # Set the node properties.
     #-------------------------------------------------------------------------------
@@ -194,8 +177,8 @@ for nx1 in nxlist:
     # Construct the hydro physics object.
     #-------------------------------------------------------------------------------
     if SVPH:
-        hydro = SVPHFacetedHydro(W = WT, 
-                                 Q = q,
+        hydro = Spheral.SVPH(dataBase = db,
+                                 W = WT,
                                  cfl = cfl,
                                  compatibleEnergyEvolution = compatibleEnergy,
                                  XSVPH = XSPH,
@@ -203,27 +186,20 @@ for nx1 in nxlist:
                                  generateVoid = False,
                                  densityUpdate = densityUpdate,
                                  HUpdate = HUpdate,
-                                 xmin = Vector(-100.0),
-                                 xmax = Vector( 100.0))
+                                 xmin = (-100.0,),
+                                 xmax = (100.0,))
     elif CRKSPH:
-        hydro = CRKSPHHydro(W = WT, 
-                            Q = q,
+        hydro = Spheral.CRKSPH(dataBase = db,
+                            W = WT,
                             filter = filter,
                             cfl = cfl,
                             compatibleEnergyEvolution = compatibleEnergy,
                             XSPH = XSPH,
                             densityUpdate = densityUpdate,
                             HUpdate = HUpdate)
-    elif TSPH:
-        hydro = TaylorSPHHydro(W = WT, 
-                               Q = q,
-                               cfl = cfl,
-                               compatibleEnergyEvolution = compatibleEnergy,
-                               XSPH = XSPH,
-                               HUpdate = HUpdate)
     else:
-        hydro = SPHHydro(W = WT,
-                         Q = q,
+        hydro = Spheral.SPH(dataBase = db,
+                         W = WT,
                          cfl = cfl,
                          compatibleEnergyEvolution = compatibleEnergy,
                          gradhCorrection = gradhCorrection,
@@ -232,6 +208,20 @@ for nx1 in nxlist:
                          XSPH = XSPH,
                          epsTensile = epsilonTensile,
                          nTensile = nTensile)
+    #-------------------------------------------------------------------------------
+    # Construct the artificial viscosity.
+    #-------------------------------------------------------------------------------
+    q = hydro.Q
+    q.Cl = Cl
+    q.Cq = Cq
+    q.limiter = Qlimiter
+    q.epsilon2 = epsilon2
+    output("q")
+    output("q.Cl")
+    output("q.Cq")
+    output("q.limiter")
+    output("q.epsilon2")
+
     output("hydro")
 
     packages = [hydro]
