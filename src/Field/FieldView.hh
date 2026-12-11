@@ -8,12 +8,7 @@
 #ifndef __Spheral_FieldView__
 #define __Spheral_FieldView__
 
-#include "chai/ManagedArray.hpp"
-#include "chai/ExecutionSpaces.hpp"
-
-#ifdef SPHERAL_UNIFIED_MEMORY
-#include "Utilities/span.hh"
-#endif
+#include "Threading/GPUUtils.hh"
 
 namespace Spheral {
 
@@ -24,14 +19,10 @@ class FieldView: public chai::CHAICopyable {
    
 public:
   //--------------------------- Public Interface ---------------------------//
-#ifdef SPHERAL_UNIFIED_MEMORY
-  using ContainerType = SPHERAL_SPAN_TYPE<DataType>;
-  using iterator = typename ContainerType::iterator;
-  // using const_iterator = typename SPHERAL_SPAN_TYPE<DataType>::const_iterator;  // Not until C++23
-#else
-  using ContainerType = typename chai::ManagedArray<DataType>;
-  using iterator = DataType*;
-#endif
+  using ContainerTraits = GPUUtils::ViewTraits<DataType>;
+  using ContainerType = typename ContainerTraits::SpanType;
+  using iterator = typename ContainerTraits::iterator;
+  using const_iterator = typename ContainerTraits::const_iterator;
 
   using Scalar = typename Dimension::Scalar;
 
@@ -109,31 +100,17 @@ public:
   SPHERAL_HOST_DEVICE bool operator<=(const DataType& rhs) const;
 
   // Provide the standard iterator methods over the field.
-#ifdef SPHERAL_UNIFIED_MEMORY
-  SPHERAL_HOST        iterator begin() const                                              { return mDataSpan.begin(); }
-  SPHERAL_HOST        iterator end() const                                                { return mDataSpan.end(); }
-  SPHERAL_HOST        iterator internalBegin() const                                      { return mDataSpan.begin(); }
-  SPHERAL_HOST        iterator internalEnd() const                                        { return mDataSpan.begin() + mNumInternalElements; }
-  SPHERAL_HOST        iterator ghostBegin() const                                         { return mDataSpan.begin() + mNumInternalElements; }
-  SPHERAL_HOST        iterator ghostEnd() const                                           { return mDataSpan.end(); }
-  SPHERAL_HOST        value_type& front()                                                 { return mDataSpan.front(); }
-  SPHERAL_HOST        value_type& back()                                                  { return mDataSpan.back(); }
-  SPHERAL_HOST        const value_type& front() const                                     { return mDataSpan.front(); }
-  SPHERAL_HOST        const value_type& back()  const                                     { return mDataSpan.back(); }
-  SPHERAL_HOST        bool empty() const                                                  { return mDataSpan.empty(); }
-#else
-  SPHERAL_HOST        iterator begin() const                                              { return mDataSpan.data(); }
-  SPHERAL_HOST        iterator end() const                                                { auto* p = mDataSpan.data(); return mDataSpan.size() == 0u ? p : p + mDataSpan.size(); }
+  SPHERAL_HOST        iterator begin() const                                              { return ContainerTraits::begin(mDataSpan); }
+  SPHERAL_HOST        iterator end() const                                                { return ContainerTraits::end(mDataSpan); }
   SPHERAL_HOST        iterator internalBegin() const                                      { return this->begin(); }
-  SPHERAL_HOST        iterator internalEnd() const                                        { auto* p = this->begin(); return mNumInternalElements == 0u ? p : p + mNumInternalElements; }
-  SPHERAL_HOST        iterator ghostBegin() const                                         { auto* p = this->begin(); return mNumInternalElements == 0u ? p : p + mNumInternalElements; }
+  SPHERAL_HOST        iterator internalEnd() const                                        { auto p = this->begin(); return mNumInternalElements == 0u ? p : p + mNumInternalElements; }
+  SPHERAL_HOST        iterator ghostBegin() const                                         { auto p = this->begin(); return mNumInternalElements == 0u ? p : p + mNumInternalElements; }
   SPHERAL_HOST        iterator ghostEnd() const                                           { return this->end(); }
   SPHERAL_HOST        value_type& front()                                                 { return mDataSpan[0]; }
   SPHERAL_HOST        value_type& back()                                                  { return this->empty() ? mDataSpan[0] : mDataSpan[mDataSpan.size() - 1u]; }
   SPHERAL_HOST        const value_type& front() const                                     { return mDataSpan[0]; }
   SPHERAL_HOST        const value_type& back()  const                                     { return this->empty() ? mDataSpan[0] : mDataSpan[mDataSpan.size() - 1u]; }
-  SPHERAL_HOST        bool empty() const                                                  { return mDataSpan.size() == 0u; }
-#endif
+  SPHERAL_HOST        bool empty() const                                                  { return ContainerTraits::empty(mDataSpan); }
 
   //..........................................................................
   // These methods only make sense when we're using the ManagedArray

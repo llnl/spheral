@@ -10,6 +10,7 @@
 
 #include "Neighbor/NeighborSearchType.hh"
 #include "Field/FieldListView.hh"
+#include "Threading/GPUUtils.hh"
 #include "Utilities/DBC.hh"
 
 #include <cstddef>
@@ -35,11 +36,7 @@ public:
   using NodeID = std::pair<size_t, size_t>;
   template<typename T> using Container = std::vector<T>;
   static constexpr bool parallelMasterNeighborIteration = false;
-#ifdef SPHERAL_UNIFIED_MEMORY
-  template<typename T> using ContainerView = std::span<T>;
-#else
-  template<typename T> using ContainerView = chai::ManagedArray<T>;
-#endif
+  template<typename T> using ContainerView = GPUUtils::SpanType<T>;
 
   explicit PythonNeighborCallView(PythonNeighbor<Dimension>* parent);
 

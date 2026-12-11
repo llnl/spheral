@@ -10,11 +10,7 @@
 namespace Spheral {
 
 class NodePairListView : public chai::CHAICopyable {
-#ifdef SPHERAL_UNIFIED_MEMORY
-  using SpanType = SPHERAL_SPAN_TYPE<NodePairIdxType>;
-#else
-  using SpanType = typename chai::ManagedArray<NodePairIdxType>;
-#endif
+  using SpanType = GPUUtils::SpanType<NodePairIdxType>;
 
 public:
   SPHERAL_HOST_DEVICE NodePairListView() = default;

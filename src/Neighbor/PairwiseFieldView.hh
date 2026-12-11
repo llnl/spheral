@@ -27,13 +27,9 @@ class PairwiseFieldView {
 
 public:
   //--------------------------- Public Interface ---------------------------//
-#ifdef SPHERAL_UNIFIED_MEMORY
-  using ContainerType = SPHERAL_SPAN_TYPE<Value>;
-  using value_type = typename ContainerType::value_type;
-#else
-  using ContainerType = typename chai::ManagedArray<Value>;
+  using ContainerTraits = GPUUtils::ViewTraits<Value>;
+  using ContainerType = typename ContainerTraits::SpanType;
   using value_type = Value;
-#endif
   
   using SelfType = PairwiseFieldView<value_type, numElements>;
   using Accessor = PairwiseFieldDetail::ElementAccessor<SelfType, numElements>;
@@ -63,11 +59,7 @@ public:
 
   // Other methods
   SPHERAL_HOST_DEVICE size_t size() const                                        { return mSpan.size()/numElements; }
-#ifdef SPHERAL_UNIFIED_MEMORY
-  SPHERAL_HOST_DEVICE bool empty() const                                         { return mSpan.empty(); }
-#else
-  SPHERAL_HOST        bool empty() const                                         { return mSpan.size() == 0u; }
-#endif
+  SPHERAL_HOST_DEVICE bool empty() const                                         { return ContainerTraits::empty(mSpan); }
 
   // Zero the Field
   SPHERAL_HOST_DEVICE void Zero()                                                { for (auto& x: mSpan) x = DataTypeTraits<value_type>::zero(); }

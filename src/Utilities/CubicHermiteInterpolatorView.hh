@@ -13,11 +13,7 @@
 namespace Spheral {
 class CubicHermiteInterpolatorView {
 public:
-#ifdef SPHERAL_UNIFIED_MEMORY
-  using ContainerType = SPHERAL_SPAN_TYPE<double>;
-#else
-  using ContainerType = typename chai::ManagedArray<double>;
-#endif
+  using ContainerType = GPUUtils::SpanType<double>;
   //--------------------------- Public Interface ---------------------------//
   // Constructors, destructors
   SPHERAL_HOST_DEVICE CubicHermiteInterpolatorView() = default;

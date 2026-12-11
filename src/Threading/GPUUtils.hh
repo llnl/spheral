@@ -12,9 +12,6 @@
 #include "chai/ExecutionSpaces.hpp"
 #include "chai/managed_ptr.hpp"
 #include "chai/config.hpp"
-#ifdef SPHERAL_UNIFIED_MEMORY
-#include "Utilities/span.hh"
-#endif
 #include "RAJA/RAJA.hpp"
 
 //----------------------------------------------------------------------------
@@ -43,11 +40,37 @@
 namespace Spheral {
 namespace GPUUtils {
 
+// Centralize the container selected for device-capable, non-owning views.
+// Code outside GPUUtils should not need to know whether Spheral was built
+// with unified memory.
+template<typename T>
+struct ViewTraits {
 #ifdef SPHERAL_UNIFIED_MEMORY
-template<typename T> using ContainerView = SPHERAL_SPAN_TYPE<T>;
+  using SpanType = SPHERAL_SPAN_TYPE<T>;
+  using iterator = typename SpanType::iterator;
+
+  SPHERAL_HOST_DEVICE static iterator begin(const SpanType& view) { return view.begin(); }
+  SPHERAL_HOST_DEVICE static iterator end(const SpanType& view)   { return view.end(); }
 #else
-template<typename T> using ContainerView = chai::ManagedArray<T>;
+  using SpanType = chai::ManagedArray<T>;
+  using iterator = T*;
+
+  SPHERAL_HOST_DEVICE static iterator begin(const SpanType& view) { return view.data(); }
+  SPHERAL_HOST_DEVICE static iterator end(const SpanType& view) {
+    auto* const data = view.data();
+    return view.size() == 0u ? data : data + view.size();
+  }
 #endif
+  using const_iterator = iterator;
+
+  SPHERAL_HOST_DEVICE static bool empty(const SpanType& view) { return view.size() == 0u; }
+};
+
+template<typename T>
+using SpanType = typename ViewTraits<T>::SpanType;
+
+template<typename T>
+using ContainerView = SpanType<T>;
 
 //------------------------------------------------------------------------------
 // Wrappers for essential GPU device calls

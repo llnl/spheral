@@ -11,7 +11,7 @@
 
 #include "Geometry/Dimension.hh"
 #include "Utilities/DBC.hh"
-#include "Utilities/span.hh"
+#include "Threading/GPUUtils.hh"
 
 namespace Spheral {
 
@@ -33,11 +33,7 @@ public:
   using Tensor = typename Dimension::Tensor;
   using SymTensor = typename Dimension::SymTensor;
 
-#ifdef SPHERAL_UNIFIED_MEMORY
-  template<typename T> using Container = SPHERAL_SPAN_TYPE<T>;
-#else
-  template<typename T> using Container = typename chai::ManagedArray<T>;
-#endif
+  template<typename T> using Container = GPUUtils::SpanType<T>;
 
   // It is convenient to be able to query the DataBase for the problem
   // dimensionality for Python.

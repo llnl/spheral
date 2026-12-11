@@ -9,12 +9,7 @@
 #ifndef __Spheral__FieldListView__
 #define __Spheral__FieldListView__
 
-#include "chai/ManagedArray.hpp"
-#include "chai/ExecutionSpaces.hpp"
-
-#ifdef SPHERAL_UNIFIED_MEMORY
-#include "Utilities/span.hh"
-#endif
+#include "Threading/GPUUtils.hh"
 
 namespace Spheral {
 
@@ -33,13 +28,10 @@ public:
 
   using value_type = FieldView<Dimension, DataType>;    // STL compatibility
 
-#ifdef SPHERAL_UNIFIED_MEMORY
-  using ContainerType = SPHERAL_SPAN_TYPE<value_type>;
-  using iterator = typename ContainerType::iterator;
-#else
-  using ContainerType = typename chai::ManagedArray<value_type>;
-  using iterator = value_type*;
-#endif
+  using ContainerTraits = GPUUtils::ViewTraits<value_type>;
+  using ContainerType = typename ContainerTraits::SpanType;
+  using iterator = typename ContainerTraits::iterator;
+  using const_iterator = typename ContainerTraits::const_iterator;
 
   // Constructors, destructor
   SPHERAL_HOST_DEVICE FieldListView() = default;
@@ -54,15 +46,9 @@ public:
   SPHERAL_HOST_DEVICE FieldListView& operator=(const DataType& rhs);
 
   // Provide the standard iterators over the FieldViews
-#ifdef SPHERAL_UNIFIED_MEMORY
-  SPHERAL_HOST_DEVICE iterator begin()                                                         { return mFieldViews.begin(); }
-  SPHERAL_HOST_DEVICE iterator end()                                                           { return mFieldViews.end(); }
-  SPHERAL_HOST_DEVICE bool empty()                                                             { return mFieldViews.empty(); }
-#else
-  SPHERAL_HOST_DEVICE iterator begin()                                                         { return mFieldViews.data(); }
-  SPHERAL_HOST_DEVICE iterator end()                                                           { auto* p = mFieldViews.data(); return mFieldViews.size() == 0u ? p : p + mFieldViews.size(); }
-  SPHERAL_HOST_DEVICE bool empty()                                                             { return mFieldViews.size() == 0u; }
-#endif
+  SPHERAL_HOST_DEVICE iterator begin()                                                         { return ContainerTraits::begin(mFieldViews); }
+  SPHERAL_HOST_DEVICE iterator end()                                                           { return ContainerTraits::end(mFieldViews); }
+  SPHERAL_HOST_DEVICE bool empty()                                                             { return ContainerTraits::empty(mFieldViews); }
 
   // Index operator.
   SPHERAL_HOST_DEVICE value_type& operator[](const size_t index) const;

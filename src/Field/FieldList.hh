@@ -14,6 +14,7 @@
 #include "Field/FieldListView.hh"
 #include "Utilities/span.hh"
 #include "Utilities/Logger.hh"
+#include "Threading/GPUUtils.hh"
 #include "Threading/OpenMP_wrapper.hh"
 
 #include "chai/ExecutionSpaces.hpp"
@@ -72,11 +73,7 @@ public:
   using FieldPtrSpan = SPHERAL_SPAN_TYPE<Field<Dimension, DataType>*>;
   using FieldBasePtrSpan = SPHERAL_SPAN_TYPE<FieldBase<Dimension>*>;
   
-#ifdef SPHERAL_UNIFIED_MEMORY
-  using FieldViewSpan = SPHERAL_SPAN_TYPE<FieldView<Dimension, DataType>>;
-#else
-  using FieldViewSpan = chai::ManagedArray<FieldView<Dimension, DataType>>;
-#endif
+  using FieldViewSpan = GPUUtils::SpanType<FieldView<Dimension, DataType>>;
 
   // constructors.
   FieldList();

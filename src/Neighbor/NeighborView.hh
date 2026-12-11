@@ -12,6 +12,7 @@
 #include "Field/FieldListView.hh"
 #include "Geometry/GeomPlane.hh"
 #include "Utilities/DBC.hh"
+#include "Threading/GPUUtils.hh"
 
 #include "chai/ManagedArray.hpp"
 #include "chai/ExecutionSpaces.hpp"
@@ -37,11 +38,7 @@ public:
   using NodeID = std::pair<size_t, size_t>;  // (NodeList ID, node ID)
   static constexpr bool parallelMasterNeighborIteration = true;
 
-#ifdef SPHERAL_UNIFIED_MEMORY
-  template<typename T> using ContainerView = std::span<T>;
-#else
-  template<typename T> using ContainerView = chai::ManagedArray<T>;
-#endif
+  template<typename T> using ContainerView = GPUUtils::SpanType<T>;
 
   // Constructors and destructors
   SPHERAL_HOST_DEVICE NeighborView(const NeighborSearchType searchType,
