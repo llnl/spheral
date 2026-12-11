@@ -31,9 +31,6 @@ fi
 if [[ ! -d "${TPL_DIR}/spack" ]]; then
     echo "Spack repo must exist in TPL_DIR"
     exit 1
-elif [[ ! -d "${TPL_DIR}/packages" ]]; then
-    echo "Spack package repo must exist in TPL_DIR"
-    exit 1
 fi
 
 echo $DEV_PKG_SPEC
@@ -60,5 +57,5 @@ spack buildcache update-index $PWD/resources/mirror
 # This ensures the TPLs are only built from cache and Spheral isn't built
 $BUILD_ALLOC ./$SCRIPT_DIR/devtools/tpl-manager.py --tpl-dir $TPL_DIR --spec $DEV_PKG_SPEC --skip-init --dev-pkg
 
-HOST_CONFIG_FILE=$(ls -t | grep -E "*\.cmake" | head -1)
+HOST_CONFIG_FILE=gitlab.cmake
 $BUILD_ALLOC ./$SCRIPT_DIR/devtools/host-config-build.py --host-config $HOST_CONFIG_FILE -i $INSTALL_DIR --build --no-clean -DSPHERAL_PIP_CACHE_DIR=$SPHERAL_PIP_CACHE_DIR -DSPHERAL_NETWORK_CONNECTED=Off
