@@ -2,6 +2,7 @@ set -Eeuo pipefail
 trap 'echo "# $BASH_COMMAND"' DEBUG
 
 BUILD_ALLOC=${BUILD_ALLOC:-""}
+NPROC=${NPROC:-"1"}
 SCRIPT_DIR=${SCRIPT_DIR:-'scripts'}
 SPHERAL_PIP_CACHE_DIR=${SPHERAL_PIP_CACHE_DIR:-~/.cache/spheral_pip}
 
@@ -15,18 +16,19 @@ if [[ -z "${INSTALL_DIR}" ]]; then
   exit 1
 fi
 
+mkdir -p "$SPHERAL_PIP_CACHE_DIR"
 mkdir -p $INSTALL_DIR
 
 # Check if a tar file of the spack and spack package repos exists
-SPACK_CACHE_DIR=${SPACK_CACHE_DIR:-spack-dev-pkg.tar.gz}
-TPL_DIR=${TPL_DIR:-spheral-spack-tpls}
-if [[ -f "$SPACK_CACHE_DIR" ]]; then
-    # Untar into the install directory
-    TPL_DIR=$INSTALL_DIR/$TPL_DIR
-    if [[ ! -d "${TPL_DIR}" ]]; then
+if [[ -z "${TPL_DIR:-}" ]]; then
+    SPACK_CACHE_DIR=${SPACK_CACHE_DIR:-spack-dev-pkg.tar.gz}
+    TPL_DIR=$INSTALL_DIR/spheral-spack-tpls
+    if [[ ! -d "${TPL_DIR}/spack" && -f "$SPACK_CACHE_DIR" ]]; then
+        # Untar into the install directory
         tar -xzf $SPACK_CACHE_DIR -C $INSTALL_DIR
     fi
 fi
+echo $TPL_DIR
 # Now ensure the proper directories exist
 if [[ ! -d "${TPL_DIR}/spack" ]]; then
     echo "Spack repo must exist in TPL_DIR"
@@ -55,7 +57,7 @@ spack buildcache update-index $PWD/resources/mirror
 
 # With these inputs, tpl-manager will build with --use-buildcache package:never,dependencies:only -u initconfig
 # This ensures the TPLs are only built from cache and Spheral isn't built
-$BUILD_ALLOC ./$SCRIPT_DIR/devtools/tpl-manager.py --tpl-dir $TPL_DIR --spec $DEV_PKG_SPEC --skip-init --dev-pkg
+$BUILD_ALLOC ./$SCRIPT_DIR/devtools/tpl-manager.py --tpl-dir $TPL_DIR --spec "$DEV_PKG_SPEC" --skip-init --dev-pkg
 
 HOST_CONFIG_FILE=gitlab.cmake
-$BUILD_ALLOC ./$SCRIPT_DIR/devtools/host-config-build.py --host-config $HOST_CONFIG_FILE -i $INSTALL_DIR --build --no-clean -DSPHERAL_PIP_CACHE_DIR=$SPHERAL_PIP_CACHE_DIR -DSPHERAL_NETWORK_CONNECTED=Off
+$BUILD_ALLOC ./$SCRIPT_DIR/devtools/host-config-build.py --host-config $HOST_CONFIG_FILE -i $INSTALL_DIR --build --no-clean --nprocs $NPROC -DSPHERAL_PIP_CACHE_DIR=$SPHERAL_PIP_CACHE_DIR -DSPHERAL_NETWORK_CONNECTED=Off

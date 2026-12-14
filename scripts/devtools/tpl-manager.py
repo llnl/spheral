@@ -449,6 +449,9 @@ class SpheralTPL:
                     spack.store.STORE.reindex()
             else:
                 self.spack_env.install_specs(None, **default_install_args)
+                if (self.args.dev_pkg):
+                    spec, = self.spack_env.concrete_roots()
+                    shutil.copyfile(spec.package.cache_name, "gitlab.cmake")
 
         # Remove symbolic directory created by Spack
         print("Removing Spack symbolic build directories")

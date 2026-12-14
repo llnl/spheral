@@ -174,6 +174,8 @@
     - echo $DEV_PKG_NAME &> dev-pkg-name.txt
     - echo $CI_BUILD_DIR &> ci-dir.txt
     - echo $INSTALL_DIR &> install-dir.txt
+    - ml load mpifileutils
+    - if [[ -d $TPL_DIR ]]; then $RUN_CMD -n $NPROC drm $TPL_DIR; else echo "No tpl dir exists."; fi
     - mkdir -p $CI_BUILD_DIR/$DEV_PKG_NAME && cp -a $CI_PROJECT_DIR/. $CI_BUILD_DIR/$DEV_PKG_NAME
     - cd $CI_BUILD_DIR/$DEV_PKG_NAME
 
@@ -199,16 +201,17 @@
     - DEV_PKG_NAME=$(cat dev-pkg-name.txt)
 
     - cp $CI_BUILD_DIR/$DEV_PKG_NAME.tar.gz .
+    - ml load mpifileutils
     - tar -xzf $DEV_PKG_NAME.tar.gz
     - cd $DEV_PKG_NAME
     # Bring the tar of the spack and spack package repos
     - SPACK_CACHE_DIR=spack-dev-pkg.tar.gz
-    - cp $CI_BUILD_DIR/$SPACK_CACHE_DIR .
+    - mkdir -p "$INSTALL_DIR"
+    - tar -xzf $CI_BUILD_DIR/$SPACK_CACHE_DIR -C $INSTALL_DIR
 
     # Since TPL_DIR is not set, we assume SPACK_CACHE_DIR untars to spheral-spack-tpls
-    - env INSTALL_DIR=$INSTALL_DIR DEV_PKG_SPEC=$DEV_PKG_SPEC SCRIPT_DIR=$SCRIPT_DIR SPACK_CACHE_DIR=$SPACK_CACHE_DIR
+    - env INSTALL_DIR=$INSTALL_DIR DEV_PKG_SPEC=$DEV_PKG_SPEC SCRIPT_DIR=$SCRIPT_DIR NPROC=$NPROC
       bash ./$SCRIPT_DIR/lc/install-from-dev-pkg.sh
-    - ml load mpifileutils
     - $RUN_CMD -n $NPROC dchmod --mode go+rx $INSTALL_DIR
 
   artifacts:

@@ -71,6 +71,17 @@ This tar file contains everything to build and install Spheral on the given ``$S
 - ``spack`` bootstrap dependencies for use of libraries such as ``clingo``.
 - Spheral source code.
 
+During generation, ``generate-buildcache.sh`` populates a fresh pip cache by
+building the ``python_build_env`` target with the single release spec's
+host-config. It then repeats that target in a separate build directory
+with ``SPHERAL_NETWORK_CONNECTED=OFF``. Generation stops if either step fails.
+The verified cache is included in ``resources/pip_cache``. Previous pip build
+directories and the packaged cache are cleared at the start of generation.
+If available, ``SPHERAL_PIP_CACHE_DIR`` (default: ``~/.cache/spheral_pip``) is
+copied into the packaged cache before population to reuse
+existing downloads. These steps require network access for population but
+do not compile Spheral itself.
+
 After extracting the ``dev-pkg`` tar on the target system a user can install 
 spheral using ``scritps/lc/install-from-dev-pkg.sh``.
 
