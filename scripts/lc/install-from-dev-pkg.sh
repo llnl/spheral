@@ -45,6 +45,8 @@ cp -a $PWD/resources/pip_cache/. $SPHERAL_PIP_CACHE_DIR
 
 source $TPL_DIR/spack/share/spack/setup-env.sh
 spack env activate ./scripts/spack/environments/dev_pkg
+# Must update the current path while preserving dependency selection
+spack develop --no-clone --path "$PWD" "$DEV_PKG_SPEC"
 spack mirror remove spheral-mirror || true
 spack mirror remove spheral-cache || true
 spack bootstrap remove spheral-sources || true
