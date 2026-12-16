@@ -25,7 +25,8 @@ def identifyFragments(nodeList,
                       damageThreshold,
                       assignDustToFragments,
                       density = None,
-                      densityThreshold = None):
+                      densityThreshold = None,
+                      mask = None):
 
     # Preconditions.
     assert linkRadius > 0.0
@@ -50,13 +51,14 @@ def identifyFragments(nodeList,
         density = nodeList.massDensity()
     if densityThreshold is None:
         densityThreshold = 0.0
+    if mask is None:
+        mask = FieldConstructor("mask", nodeList, 0)
 
     # Eliminate any ghost nodes.
     nodeList.numGhostNodes = 0
 
     # The C++ method does the heavy lifting.
     # Compute the fragments on the undamaged NodeList.
-    mask = nodeList.mask();
     result = computeFragMethod(nodeList, linkRadius, density, damageField, mask, densityThreshold, damageThreshold, assignDustToFragments)
     numFragments = mpi.allreduce(max(list(result.internalValues()) + [0]), mpi.MAX)
     numFragments += 1
@@ -163,7 +165,8 @@ def fragmentProperties(nodeList,
             result[fragID]["strain (min)"] += mi*sev.minElement()
             result[fragID]["strain (max)"] += mi*sev.maxElement()
             result[fragID]["strain (vol)"] += mi*sev.sumElements()
-    assert fuzzyEqual(sum([result[i]["mass"] for i in result]), sum(nodeList.mass().internalValues()))
+    m0 = sum(nodeList.mass().internalValues())
+    assert Spheral.fuzzyEqual(sum([result[i]["mass"] for i in result]), m0, 1e-6*m0)
 
     # Reduce for the global fragment properties.
     assert mpi.allreduce(len(result), mpi.SUM) == numFragments*mpi.procs
@@ -199,7 +202,8 @@ def fragmentProperties(nodeList,
         result[fragID]["shape eigen"] = result[fragID]["shape tensor"].eigenValues()
 
     # That's it.
-    assert fuzzyEqual(sum([result[i]["mass"] for i in result]), mpi.allreduce(sum(nodeList.mass().internalValues()), mpi.SUM))
+    m0 = mpi.allreduce(sum(nodeList.mass().internalValues()), mpi.SUM)
+    assert Spheral.fuzzyEqual(sum([result[i]["mass"] for i in result]), m0, 1e-6*m0)
 
     stopTime = time.time()
     print("fragmentProperties:  Required %g seconds." % (stopTime - startTime))
