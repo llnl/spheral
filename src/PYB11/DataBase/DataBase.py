@@ -691,6 +691,9 @@ will get the new value regardless of resetValues."""
     def setDEMHfieldFromParticleRadius(self, startUniqueIndex = "const int"):
         return "void"
 
+    def numNeighbors(self):
+        return
+
     #...........................................................................
     # Attributes
     nDim = PYB11readonly(static=True, returnpolicy="copy")
