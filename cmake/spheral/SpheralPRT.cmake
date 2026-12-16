@@ -2,8 +2,9 @@
 #                                   Spheral_Python_Runtime_Env
 #----------------------------------------------------------------------------------------
 
-
-set(SPHERAL_PIP_CACHE_DIR ~/.cache/spheral_pip)
+if (NOT DEFINED SPHERAL_PIP_CACHE_DIR)
+  set(SPHERAL_PIP_CACHE_DIR ~/.cache/spheral_pip)
+endif()
 if (DEFINED ENV{SYS_TYPE})
   set(SPHERAL_ENV_SYS_TYPE $ENV{SYS_TYPE})
   set(SPHERAL_PIP_CACHE_DIR ${SPHERAL_PIP_CACHE_DIR}/$ENV{SYS_TYPE})
