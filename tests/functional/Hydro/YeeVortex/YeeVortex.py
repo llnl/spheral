@@ -9,11 +9,10 @@ import shutil, os, sys, mpi
 from math import *
 from Spheral2d import *
 from SpheralTestUtilities import *
-from SpheralGnuPlotUtilities import *
 from findLastRestart import *
 from GenerateNodeDistribution2d import *
 from CubicNodeGenerator import GenerateSquareNodeDistribution
-from CentroidalVoronoiRelaxation import * 
+from CentroidalVoronoiRelaxation import *
 import DistributeNodes
 
 class YeeDensity:
@@ -30,7 +29,7 @@ class YeeDensity:
         self.temp_inf = temp_inf
         return
     def __call__(self, r):
-        r2 = (r.x-self.xc)*(r.x-self.xc)+(r.y-self.yc)*(r.y-self.yc) 
+        r2 = (r.x-self.xc)*(r.x-self.xc)+(r.y-self.yc)*(r.y-self.yc)
         #temp = self.temp_inf - (self.gamma-1.0)*self.beta*exp(1.0-r2)/(8.0*self.gamma*pi*pi) #Springel
         temp = self.temp_inf - (self.gamma-1.0)*self.beta*self.beta*exp(1.0-r2)/(8.0*self.gamma*pi*pi)
         return pow(temp,1.0/(self.gamma-1.0))
@@ -55,7 +54,7 @@ commandLine(
 
     # How far should we measure the error norms?
     rmaxnorm = 5.0,
-    
+
     # The number of radial points on the outside to force with constant BC
     nbcrind = 6,
 
@@ -86,7 +85,7 @@ commandLine(
     mfm = False,
 
     # general hydro options
-    asph = False, 
+    asph = False,
     solid = False,
     XSPH = False,
     epsilonTensile = 0.0,
@@ -95,15 +94,15 @@ commandLine(
     compatibleEnergy = True,
     evolveTotalEnergy = False,
     correctVelocityGradient = True,
-    
+
     # default SPH options
     gradhCorrection = True,
 
     # CRKSPH options
     filter = 0.0,  # For CRKSPH
-    
+
     # PSPH options
-    HopkinsConductivity = False, 
+    HopkinsConductivity = False,
     XPSH=False,
 
     # MFM/GSPH options
@@ -113,8 +112,7 @@ commandLine(
     riemannGradientType = SPHSameTimeGradient, # HydroAccelerationGradient, SPHGradient, RiemannGradient, MixedMethodGradient, SPHSameTimeGradient
 
     # artificial viscosity
-    Qconstructor = LimitedMonaghanGingoldViscosity,  # TensorMonaghanGingoldViscosity,
-    Cl = 1.0, 
+    Cl = 1.0,
     Cq = 1.0,
     boolReduceViscosity = False,
     nhQ = 5.0,
@@ -136,7 +134,7 @@ commandLine(
     Qlimiter = False,
     balsaraCorrection = False,
     epsilon2 = 1e-2,
-    
+
     # integrator
     IntegratorConstructor = CheapSynchronousRK2Integrator,
     cfl = 0.25,
@@ -145,7 +143,7 @@ commandLine(
     vizCycle = None,
     vizTime = 2.0,
     dt = 0.0001,
-    dtMin = 1.0e-5, 
+    dtMin = 1.0e-5,
     dtMax = 1.0,
     dtGrowth = 2.0,
     maxSteps = None,
@@ -154,7 +152,7 @@ commandLine(
     domainIndependent = False,
     rigorousBoundaries = False,
     dtverbose = False,
-    
+
     # output
     useVoronoiOutput = False,
     clearDirectories = False,
@@ -174,12 +172,10 @@ assert not(boolReduceViscosity and boolCullenViscosity)
 if svph:
     hydroname = "SVPH"
 elif crksph:
-    Qconstructor = LimitedMonaghanGingoldViscosity
     hydroname = "CRKSPH"
 elif psph:
     hydroname = "PSPH"
 elif fsisph:
-    Qconstructor = LimitedMonaghanGingoldViscosity
     hydroname = "FSISPH"
 elif mfm:
     hydroname = "MFM"
@@ -210,7 +206,6 @@ baseDir = os.path.join(dataDir,
                        hydroname,
                        #str(riemannGradientType),
                        #LimiterConstructor.__name__,
-                       #Qconstructor.__name__,
                        #KernelConstructor.__name__,
                        #"Cl=%g_Cq=%g" % (Cl, Cq),
                        #densityUpdateLabel[densityUpdate],
@@ -268,11 +263,11 @@ if solid:
 else:
     nodeListConstructor = makeFluidNodeList
 nodes = nodeListConstructor("fluid", eos,
-                          hmin = hmin,
-                          hmax = hmax,
-                          hminratio = hminratio,
-                          kernelExtent = kernelExtent,
-                          nPerh = nPerh)
+                            hmin = hmin,
+                            hmax = hmax,
+                            hminratio = hminratio,
+                            kernelExtent = kernelExtent,
+                            nPerh = nPerh)
 output("nodes.name")
 output("    nodes.hmin")
 output("    nodes.hmax")
@@ -283,7 +278,7 @@ output("    nodes.nodesPerSmoothingScale")
 # Set the node properties.
 #-------------------------------------------------------------------------------
 rmaxbound = rmax + rmax/nRadial*nbcrind
-print rmaxbound
+print(rmaxbound)
 nr1 = nRadial + nbcrind
 if seed == "lattice" or "xstaggeredLattice":
     generator = GenerateNodeDistribution2d(2*nr1, 2*nr1,
@@ -297,7 +292,7 @@ if seed == "lattice" or "xstaggeredLattice":
                                            nNodePerh = nPerh,
                                            SPH = SPH)
 else:
-    
+
     generator = GenerateNodeDistribution2d(nr1, nr1,
                                            rho = YeeDensityFunc,
                                            distributionType = seed,
@@ -347,86 +342,68 @@ output("db.numNodeLists")
 output("db.numFluidNodeLists")
 
 #-------------------------------------------------------------------------------
-# Construct the artificial viscosity.
-#-------------------------------------------------------------------------------
-q = Qconstructor(Cl, Cq, linearInExpansion)
-q.epsilon2 = epsilon2
-q.limiter = Qlimiter
-q.balsaraShearCorrection = balsaraCorrection
-output("q")
-output("q.Cl")
-output("q.Cq")
-output("q.epsilon2")
-output("q.limiter")
-output("q.balsaraShearCorrection")
-output("q.linearInExpansion")
-output("q.quadraticInExpansion")
-
-#-------------------------------------------------------------------------------
 # Construct the hydro physics object.
 #-------------------------------------------------------------------------------
 packages=[]
 if svph:
     hydro = SVPH(dataBase=db,
-                W = WT,
-                Q = q,
-                cfl = cfl,
-                compatibleEnergyEvolution = compatibleEnergy,
-                densityUpdate = densityUpdate,
-                XSVPH = XSPH,
-                linearConsistent = linearConsistent,
-                generateVoid = False,
-                HUpdate = HUpdate,
-                fcentroidal = fcentroidal,
-                fcellPressure = fcellPressure,
-                xmin = Vector(x0 - (x1 - x0), y0 - (y1 - y0)),
-                xmax = Vector(x1 + (x1 - x0), y3 + (y1 - y0)))
+                 W = WT,
+                 cfl = cfl,
+                 compatibleEnergyEvolution = compatibleEnergy,
+                 densityUpdate = densityUpdate,
+                 XSVPH = XSPH,
+                 linearConsistent = linearConsistent,
+                 generateVoid = False,
+                 HUpdate = HUpdate,
+                 fcentroidal = fcentroidal,
+                 fcellPressure = fcellPressure,
+                 xmin = Vector(x0 - (x1 - x0), y0 - (y1 - y0)),
+                 xmax = Vector(x1 + (x1 - x0), y3 + (y1 - y0)))
 elif crksph:
     hydro = CRKSPH(dataBase=db,
-                    Q = q,
-                    filter = filter,
-                    epsTensile = epsilonTensile,
-                    nTensile = nTensile,
-                    cfl = cfl,
-                    compatibleEnergyEvolution = compatibleEnergy,
-                    XSPH = XSPH,
-                    densityUpdate = densityUpdate,
-                    HUpdate = HUpdate)
-elif fsisph: 
+                   W = WT,
+                   filter = filter,
+                   epsTensile = epsilonTensile,
+                   nTensile = nTensile,
+                   cfl = cfl,
+                   compatibleEnergyEvolution = compatibleEnergy,
+                   XSPH = XSPH,
+                   densityUpdate = densityUpdate,
+                   HUpdate = HUpdate)
+elif fsisph:
     if densityUpdate==RigorousSumDensity:
         sumDensityNodeLists = [nodes]
     else:
         sumDensityNodeLists = []
     hydro = FSISPH(dataBase = db,
-                Q=q,
-                W = WT,
-                cfl = cfl,  
-                sumDensityNodeLists = sumDensityNodeLists,                    
-                densityStabilizationCoefficient = 0.1,              
-                specificThermalEnergyDiffusionCoefficient = 0.1, 
-                linearCorrectGradients = correctVelocityGradient,
-                compatibleEnergyEvolution = compatibleEnergy,
-                HUpdate = HUpdate,
-                ASPH = asph,
-                epsTensile = epsilonTensile,
-                nTensile = nTensile)
+                   W = WT,
+                   cfl = cfl,
+                   sumDensityNodeLists = sumDensityNodeLists,
+                   densityStabilizationCoefficient = 0.1,
+                   specificThermalEnergyDiffusionCoefficient = 0.1,
+                   linearCorrectGradients = correctVelocityGradient,
+                   compatibleEnergyEvolution = compatibleEnergy,
+                   HUpdate = HUpdate,
+                   ASPH = asph,
+                   epsTensile = epsilonTensile,
+                   nTensile = nTensile)
 elif gsph:
     limiter = LimiterConstructor()
     waveSpeed = WaveSpeedConstructor()
     solver = HLLC(limiter,waveSpeed,riemannLinearReconstruction)
     hydro = GSPH(dataBase = db,
-                riemannSolver = solver,
-                W = WT,
-                cfl=cfl,
-                gradientType = riemannGradientType,
-                compatibleEnergyEvolution = compatibleEnergy,
-                correctVelocityGradient=correctVelocityGradient,
-                evolveTotalEnergy = evolveTotalEnergy,
-                XSPH = XSPH,
-                densityUpdate=densityUpdate,
-                HUpdate = IdealH,
-                epsTensile = epsilonTensile,
-                nTensile = nTensile)
+                 riemannSolver = solver,
+                 W = WT,
+                 cfl=cfl,
+                 gradientType = riemannGradientType,
+                 compatibleEnergyEvolution = compatibleEnergy,
+                 correctVelocityGradient=correctVelocityGradient,
+                 evolveTotalEnergy = evolveTotalEnergy,
+                 XSPH = XSPH,
+                 densityUpdate=densityUpdate,
+                 HUpdate = IdealH,
+                 epsTensile = epsilonTensile,
+                 nTensile = nTensile)
 elif mfm:
     limiter = LimiterConstructor()
     waveSpeed = WaveSpeedConstructor()
@@ -446,20 +423,18 @@ elif mfm:
                 nTensile = nTensile)
 elif psph:
     hydro = PSPH(dataBase=db,
-                W=WT,
-                Q=q,
-                filter=filter,
-                cfl=cfl,
-                compatibleEnergyEvolution=compatibleEnergy,
-                evolveTotalEnergy=evolveTotalEnergy,
-                correctVelocityGradient=correctVelocityGradient,
-                densityUpdate=densityUpdate,
-                HUpdate=HUpdate,
-                XSPH=XPSH)
+                 W=WT,
+                 filter=filter,
+                 cfl=cfl,
+                 compatibleEnergyEvolution=compatibleEnergy,
+                 evolveTotalEnergy=evolveTotalEnergy,
+                 correctVelocityGradient=correctVelocityGradient,
+                 densityUpdate=densityUpdate,
+                 HUpdate=HUpdate,
+                 XSPH=XPSH)
 else:
     hydro = SPH(dataBase=db,
                 W = WT,
-                Q = q,
                 cfl = cfl,
                 compatibleEnergyEvolution = compatibleEnergy,
                 gradhCorrection = gradhCorrection,
@@ -473,25 +448,51 @@ output("hydro")
 output("hydro.cfl")
 output("hydro.compatibleEnergyEvolution")
 output("hydro.densityUpdate")
-output("hydro.HEvolution")
+output("hydro._smoothingScaleMethod.HEvolution")
 
 packages += [hydro]
 
 #-------------------------------------------------------------------------------
-# Construct the MMRV physics object.
+# Set the artificial viscosity parameters.
 #-------------------------------------------------------------------------------
-if boolReduceViscosity:
-    evolveReducingViscosityMultiplier = MorrisMonaghanReducingViscosity(nhQ,nhL,aMin,aMax)
-    packages.append(evolveReducingViscosityMultiplier)
-elif boolCullenViscosity:
-    evolveCullenViscosityMultiplier = CullenDehnenViscosity(WT,alphMax,alphMin,betaC,betaD,betaE,fKern,boolHopkinsCorrection)
-    packages.append(evolveCullenViscosityMultiplier)
+if not (gsph or mfm):
+    q = hydro.Q
+    if Cl:
+        q.Cl = Cl
+    if Cq:
+        q.Cq = Cq
+    if epsilon2:
+        q.epsilon2 = epsilon2
+    if Qlimiter:
+        q.limiter = Qlimiter
+    if balsaraCorrection:
+        q.balsaraShearCorrection = balsaraCorrection
+    output("q")
+    output("q.Cl")
+    output("q.Cq")
+    output("q.epsilon2")
+    output("q.limiter")
+    output("q.balsaraShearCorrection")
+    try:
+        output("q.linearInExpansion")
+        output("q.quadraticInExpansion")
+    except:
+        pass
+    #-------------------------------------------------------------------------------
+    # Construct the MMRV physics object.
+    #-------------------------------------------------------------------------------
+    if boolReduceViscosity:
+        evolveReducingViscosityMultiplier = MorrisMonaghanReducingViscosity(nhQ,nhL,aMin,aMax)
+        packages.append(evolveReducingViscosityMultiplier)
+    elif boolCullenViscosity:
+        evolveCullenViscosityMultiplier = CullenDehnenViscosity(WT,alphMax,alphMin,betaC,betaD,betaE,fKern,boolHopkinsCorrection)
+        packages.append(evolveCullenViscosityMultiplier)
 
 #-------------------------------------------------------------------------------
 # Create boundary conditions.
 #-------------------------------------------------------------------------------
 pos = nodes.positions()
-boundNodes = vector_of_int()
+boundNodes = vector_of_ULL()
 for i in range(nodes.numInternalNodes):
     if pos[i].magnitude() > rmax:
         boundNodes.append(i)
@@ -551,9 +552,9 @@ if smooth:
                                A0_fl, A_fl, B_fl, C_fl, D_fl, gradA0_fl, gradA_fl, gradB_fl)
         eps0 = db.fluidSpecificThermalEnergy
         vel0 = db.fluidVelocity
-        eps1 = interpolateCRKSPH(eps0, position_fl, weight_fl, H_fl, True, 
+        eps1 = interpolateCRKSPH(eps0, position_fl, weight_fl, H_fl, True,
                                A_fl, B_fl, cm, WT)
-        vel1 = interpolateCRKSPH(vel0, position_fl, weight_fl, H_fl, True, 
+        vel1 = interpolateCRKSPH(vel0, position_fl, weight_fl, H_fl, True,
                                A_fl, B_fl, cm, WT)
         eps0.assignFields(eps1)
         vel0.assignFields(vel1)
@@ -566,8 +567,8 @@ if useVoronoiOutput:
     vizMethod = SpheralVoronoiSiloDump.dumpPhysicsState
 else:
     vizMethod = None # default
-from SpheralPointmeshSiloDump import dumpPhysicsState  
-  
+from SpheralPointmeshSiloDump import dumpPhysicsState
+
 control = SpheralController(integrator, WT,
                             initializeDerivatives = True,
                             statsStep = statsStep,
@@ -618,7 +619,7 @@ if outputFile:
     if mpi.rank == 0:
         import numpy as np
         from Pnorm import Pnorm
-        
+
         rprof = np.array([sqrt(xi*xi + yi*yi) for xi, yi in zip(xprof, yprof)])
         multiSort(rprof, mo, xprof, yprof, rhoprof, Pprof, vprof, epsprof, hprof,velx,vely)
         epsans = []
@@ -634,7 +635,7 @@ if outputFile:
            velxans = vel_infx-yci*exp((1.0-r2)*0.5)*beta/(2.0*pi)
            velyans = vel_infy+xci*exp((1.0-r2)*0.5)*beta/(2.0*pi)
            rhoi = temp**(1.0/(gamma-1.0))
-           
+
            epsans.append(temp/(gamma-1.0))
            rhoans.append(rhoi)
            velans.append(Vector(velxans,velyans).magnitude())

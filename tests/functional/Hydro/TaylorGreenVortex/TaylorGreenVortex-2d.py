@@ -33,8 +33,6 @@ commandLine(
     CRKSPH = False,
     ASPH = False,
     filter = 0.01,  # For CRKSPH
-    Qconstructor = MonaghanGingoldViscosity,
-    #Qconstructor = TensorMonaghanGingoldViscosity,
     linearConsistent = False,
     fcentroidal = 0.0,
     fcellPressure = 0.0,
@@ -82,19 +80,19 @@ commandLine(
 # Decide on our hydro algorithm.
 if SVPH:
     if ASPH:
-        HydroConstructor = ASVPHFacetedHydro
+        HydroConstructor = Spheral.ASVPH
     else:
-        HydroConstructor = SVPHFacetedHydro
+        HydroConstructor = Spheral.SVPH
 elif CRKSPH:
     if ASPH:
-        HydroConstructor = ACRKSPHHydro
+        HydroConstructor = Spheral.ACRKSPH
     else:
-        HydroConstructor = CRKSPHHydro
+        HydroConstructor = Spheral.CRKSPH
 else:
     if ASPH:
-        HydroConstructor = ASPHHydro
+        HydroConstructor = Spheral.ASPH
     else:
-        HydroConstructor = SPHHydro
+        HydroConstructor = Spheral.SPH
 
 # Build our directory paths.
 densityUpdateLabel = {IntegrateDensity : "IntegrateDensity",
@@ -103,7 +101,7 @@ densityUpdateLabel = {IntegrateDensity : "IntegrateDensity",
                       SumVoronoiCellDensity : "SumVoronoiCellDensity"}
 baseDir = os.path.join(dataDir,
                        HydroConstructor.__name__,
-                       Qconstructor.__name__,
+                       "defaultQ",
                        densityUpdateLabel[densityUpdate],
                        "linearConsistent=%s" % linearConsistent,
                        "XSPH=%s" % XSPH,
@@ -221,9 +219,48 @@ output("db.numNodeLists")
 output("db.numFluidNodeLists")
 
 #-------------------------------------------------------------------------------
+# Construct the hydro physics object.
+#-------------------------------------------------------------------------------
+if SVPH:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             densityUpdate = densityUpdate,
+                             XSVPH = XSPH,
+                             linearConsistent = linearConsistent,
+                             generateVoid = False,
+                             HUpdate = HUpdate,
+                             fcentroidal = fcentroidal,
+                             fcellPressure = fcellPressure,
+                             xmin = (0.0, 0.0),
+                             xmax = (1.0, 1.0))
+elif CRKSPH:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             filter = filter,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             XSPH = XSPH,
+                             densityUpdate = densityUpdate,
+                             HUpdate = HUpdate)
+else:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             gradhCorrection = gradhCorrection,
+                             XSPH = XSPH,
+                             densityUpdate = densityUpdate,
+                             HUpdate = HUpdate,
+                             epsTensile = epsilonTensile,
+                             nTensile = nTensile)
+#-------------------------------------------------------------------------------
 # Construct the artificial viscosity.
 #-------------------------------------------------------------------------------
-q = Qconstructor(Cl, Cq)
+q = hydro.Q
+q.Cl = Cl
+q.Cq = Cq
 q.epsilon2 = epsilon2
 q.limiter = Qlimiter
 q.balsaraShearCorrection = balsaraCorrection
@@ -234,50 +271,10 @@ output("q.epsilon2")
 output("q.limiter")
 output("q.balsaraShearCorrection")
 
-#-------------------------------------------------------------------------------
-# Construct the hydro physics object.
-#-------------------------------------------------------------------------------
-if SVPH:
-    hydro = HydroConstructor(W = WT,
-                             Q = q,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             densityUpdate = densityUpdate,
-                             XSVPH = XSPH,
-                             linearConsistent = linearConsistent,
-                             generateVoid = False,
-                             HUpdate = HUpdate,
-                             fcentroidal = fcentroidal,
-                             fcellPressure = fcellPressure,
-                             xmin = Vector(0.0, 0.0),
-                             xmax = Vector(1.0, 1.0))
-elif CRKSPH:
-    hydro = HydroConstructor(W = WT, 
-                             Q = q,
-                             filter = filter,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             XSPH = XSPH,
-                             densityUpdate = densityUpdate,
-                             HUpdate = HUpdate)
-else:
-    hydro = HydroConstructor(W = WT,
-                             Q = q,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             gradhCorrection = gradhCorrection,
-                             XSPH = XSPH,
-                             densityUpdate = densityUpdate,
-                             HUpdate = HUpdate,
-                             epsTensile = epsilonTensile,
-                             nTensile = nTensile)
 output("hydro")
-output("hydro.kernel()")
-output("hydro.PiKernel()")
 output("hydro.cfl")
 output("hydro.compatibleEnergyEvolution")
 output("hydro.densityUpdate")
-output("hydro.HEvolution")
 
 packages = [hydro]
 
@@ -340,7 +337,7 @@ control = SpheralController(integrator, WT,
                             vizDir = vizDir,
                             vizStep = vizCycle,
                             vizTime = vizTime,
-                            skipInitialPeriodicWork = (HydroConstructor in (SVPHFacetedHydro, ASVPHFacetedHydro)))
+                            skipInitialPeriodicWork = (HydroConstructor in (Spheral.SVPH, Spheral.ASVPH)))
 output("control")
 
 #-------------------------------------------------------------------------------

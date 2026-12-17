@@ -42,8 +42,6 @@ commandLine(seed = "lattice",
 
             hydroType = "SPH",                 # one of (SPH, SVPH, CRKSPH, PSPH, FSISPH, GSPH, MFM)
             ASPH = False,   # This just chooses the H algorithm -- you can use this with CRKSPH for instance.
-            Qconstructor = MonaghanGingoldViscosity,
-            #Qconstructor = TensorMonaghanGingoldViscosity,
             boolReduceViscosity = False,
             nhQ = 5.0,
             nhL = 10.0,
@@ -64,7 +62,6 @@ commandLine(seed = "lattice",
             linearInExpansion = False,
             balsaraCorrection = False,
             epsilon2 = 1e-2,
-            fslice = 0.5,
             hmin = 0.0001, 
             hmax = 0.5,
             hminratio = 0.1,
@@ -126,7 +123,7 @@ hydroType = hydroType.upper()
 if dataRoot:
     dataDir = os.path.join(dataRoot,
                            hydroType,
-                           Qconstructor.__name__,
+                           "defaultQ",
                            "basaraShearCorrection=%s_Qlimiter=%s" % (balsaraCorrection, Qlimiter),
                            "nperh=%4.2f" % nPerh,
                            "XSPH=%s" % XSPH,
@@ -240,29 +237,11 @@ output("db.numNodeLists")
 output("db.numFluidNodeLists")
 
 #-------------------------------------------------------------------------------
-# Construct the artificial viscosity.
-#-------------------------------------------------------------------------------
-if Qconstructor is TensorSVPHViscosity:
-    q = Qconstructor(Cl, Cq, fslice)
-else:
-    q = Qconstructor(Cl, Cq, linearInExpansion)
-q.epsilon2 = epsilon2
-q.limiter = Qlimiter
-q.balsaraShearCorrection = balsaraCorrection
-output("q")
-output("q.Cl")
-output("q.Cq")
-output("q.epsilon2")
-output("q.limiter")
-output("q.balsaraShearCorrection")
-
-#-------------------------------------------------------------------------------
 # Construct the hydro physics object.
 #-------------------------------------------------------------------------------
 if hydroType == "SVPH":
     hydro = SVPH(dataBase = db,
-                 W = WT, 
-                 Q = q,
+                 W = WT,
                  cfl = cfl,
                  compatibleEnergyEvolution = compatibleEnergy,
                  densityUpdate = densityUpdate,
@@ -272,25 +251,23 @@ if hydroType == "SVPH":
                  HUpdate = HUpdate,
                  fcentroidal = fcentroidal,
                  fcellPressure = fcellPressure,
-                 xmin = Vector(-1.1, -1.1),
-                 xmax = Vector( 1.1,  1.1),
+                 xmin = (-1.1, -1.1),
+                 xmax = ( 1.1,  1.1),
                  ASPH = ASPH)
 elif hydroType == "CRKSPH":
     hydro = CRKSPH(dataBase = db,
                    W = WT,
-                   Q = q,
                    filter = filter,
                    cfl = cfl,
                    compatibleEnergyEvolution = compatibleEnergy,
                    XSPH = XSPH,
-                   correctionOrder = correctionOrder,
+                   order = correctionOrder,
                    densityUpdate = densityUpdate,
                    HUpdate = HUpdate,
                    ASPH = ASPH)
 elif hydroType == "PSPH":
    hydro = PSPH(dataBase = db,
                 W = WT,
-                Q = q,
                 filter = filter,
                 cfl = cfl,
                 compatibleEnergyEvolution = compatibleEnergy,
@@ -302,9 +279,8 @@ elif hydroType == "PSPH":
                 XSPH = XSPH,
                 ASPH = ASPH)
 else:
-    hydro = SPH(dataBase = db,
-                W = WT, 
-                Q = q,
+    hydro = Spheral.SPH(dataBase = db,
+                W = WT,
                 filter = filter,
                 cfl = cfl,
                 useVelocityMagnitudeForDt = useVelocityMagnitudeForDt,
@@ -319,13 +295,27 @@ else:
                 nTensile = nTensile,
                 ASPH = ASPH)
 
+#-------------------------------------------------------------------------------
+# Construct the artificial viscosity.
+#-------------------------------------------------------------------------------
+q = hydro.Q
+q.Cl = Cl
+q.Cq = Cq
+q.linearInExpansion = linearInExpansion
+q.epsilon2 = epsilon2
+q.limiter = Qlimiter
+q.balsaraShearCorrection = balsaraCorrection
+output("q")
+output("q.Cl")
+output("q.Cq")
+output("q.epsilon2")
+output("q.limiter")
+output("q.balsaraShearCorrection")
+
 output("hydro")
-output("hydro.kernel")
-output("hydro.PiKernel")
 output("hydro.cfl")
 output("hydro.compatibleEnergyEvolution")
 output("hydro.densityUpdate")
-output("hydro.HEvolution")
 
 packages = [hydro]
 

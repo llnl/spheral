@@ -138,7 +138,6 @@ commandLine(
     # artificial viscosity
     Cl = 1.0, 
     Cq = 1.0,
-    Qconstructor = MonaghanGingoldViscosity,
     boolReduceViscosity = False,
     nhQ = 5.0,
     nhL = 10.0,
@@ -218,7 +217,7 @@ densityUpdateLabel = {IntegrateDensity : "IntegrateDensity",
                       SumVoronoiCellDensity : "SumVoronoiCellDensity"}
 baseDir = os.path.join(dataDir,
                        hydroname,
-                       Qconstructor.__name__,
+                       "defaultQ",
                        KernelConstructor.__name__,
                        densityUpdateLabel[densityUpdate],
                        "compatibleEnergy=%s" % compatibleEnergy,
@@ -393,26 +392,11 @@ output("db.numNodeLists")
 output("db.numFluidNodeLists")
 
 #-------------------------------------------------------------------------------
-# Construct the artificial viscosity.
-#-------------------------------------------------------------------------------
-if not gsph:
-    q = Qconstructor(Cl, Cq)
-    q.epsilon2 = epsilon2
-    q.limiter = Qlimiter
-    q.balsaraShearCorrection = balsaraCorrection
-    output("q")
-    output("q.Cl")
-    output("q.Cq")
-    output("q.epsilon2")
-    output("q.limiter")
-    output("q.balsaraShearCorrection")
-
-#-------------------------------------------------------------------------------
 # Construct the hydro physics object.
 #-------------------------------------------------------------------------------
 '''if svph:
-    hydro = SVPH(W = WT, 
-                 Q = q,
+    hydro = SVPH(dataBase = db,
+                 W = WT,
                  cfl = cfl,
                  compatibleEnergyEvolution = compatibleEnergy,
                  densityUpdate = densityUpdate,
@@ -422,11 +406,12 @@ if not gsph:
                  HUpdate = HUpdate,
                  fcentroidal = fcentroidal,
                  fcellPressure = fcellPressure,
-                 xmin = Vector(xb0 - (xb1 - xb0), yb0 - (yb1 - yb0)),
-                xmax = Vector(xb1 + (xb1 - xb0), yb1 + (yb1 - yb0)))
+                 xmin = (xb0 - (xb1 - xb0), yb0 - (yb1 - yb0)),
+                xmax = (xb1 + (xb1 - xb0), yb1 + (yb1 - yb0)))
 '''
 if crksph:
     hydro = CRKSPH(dataBase = db,
+                   W = WT,
                    cfl = cfl,
                    filter = filter,
                    epsTensile = epsilonTensile,
@@ -440,7 +425,6 @@ elif psph:
     hydro = PSPH(dataBase = db,
                  cfl = cfl,
                  W = WT,
-                 Q = q,
                  filter = filter,
                  compatibleEnergyEvolution = compatibleEnergy,
                  evolveTotalEnergy = evolveTotalEnergy,
@@ -448,10 +432,9 @@ elif psph:
                  HUpdate = HUpdate,
                  XSPH = xsph,
                  ASPH = asph)
-if fsisph:
+elif fsisph:
     sumDensityNodeListSwitch =[outerNodes,innerNodes]  
     hydro = FSISPH(dataBase = db,
-                   Q=q, 
                    W = WT,
                    cfl = cfl,
                    surfaceForceCoefficient = fsiSurfaceCoefficient,              
@@ -484,10 +467,9 @@ elif gsph:
                 epsTensile = epsilonTensile,
                 nTensile = nTensile)
 else:
-    hydro = SPH(dataBase = db,
+    hydro = Spheral.SPH(dataBase = db,
                 cfl = cfl,
                 W = WT,
-                Q = q,
                 compatibleEnergyEvolution = compatibleEnergy,
                 evolveTotalEnergy = evolveTotalEnergy,
                 gradhCorrection = gradhCorrection,
@@ -498,11 +480,27 @@ else:
                 HUpdate = HUpdate,
                 epsTensile = epsilonTensile,
                 nTensile = nTensile)
+#-------------------------------------------------------------------------------
+# Construct the artificial viscosity.
+#-------------------------------------------------------------------------------
+if not gsph:
+    q = hydro.Q
+    q.Cl = Cl
+    q.Cq = Cq
+    q.epsilon2 = epsilon2
+    q.limiter = Qlimiter
+    q.balsaraShearCorrection = balsaraCorrection
+    output("q")
+    output("q.Cl")
+    output("q.Cq")
+    output("q.epsilon2")
+    output("q.limiter")
+    output("q.balsaraShearCorrection")
+
 output("hydro")
 output("hydro.cfl")
 output("hydro.compatibleEnergyEvolution")
 output("hydro.densityUpdate")
-output("hydro.HEvolution")
 
 packages = [hydro]
 

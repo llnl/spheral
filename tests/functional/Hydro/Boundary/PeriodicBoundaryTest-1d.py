@@ -26,9 +26,7 @@ commandLine(nx1 = 20,
 
             nPerh = 2.01,
 
-            HydroConstructor = ASPHHydro,
-            Qconstructor = MonaghanGingoldViscosity,
-            #Qconstructor = TensorMonaghanGingoldViscosity,
+            HydroConstructor = Spheral.ASPH,
             Cl = 1.0, 
             Cq = 0.75,
             Qlimiter = False,
@@ -109,18 +107,10 @@ db = DataBase()
 db.appendNodeList(nodes1)
 
 #-------------------------------------------------------------------------------
-# Construct the artificial viscosity.
-#-------------------------------------------------------------------------------
-q = Qconstructor(Cl, Cq)
-q.epsilon2 = epsilon2
-q.limiter = Qlimiter
-q.balsaraShearCorrection = balsaraCorrection
-
-#-------------------------------------------------------------------------------
 # Construct the hydro physics object.
 #-------------------------------------------------------------------------------
-hydro = HydroConstructor(W = WT,
-                         Q = q,
+hydro = HydroConstructor(dataBase = db,
+                         W = WT,
                          cfl = cfl,
                          compatibleEnergyEvolution = compatibleEnergy,
                          gradhCorrection = gradhCorrection,
@@ -129,6 +119,12 @@ hydro = HydroConstructor(W = WT,
                          HUpdate = HEvolution,
                          epsTensile = epsilonTensile,
                          nTensile = nTensile)
+q = hydro.Q
+q.Cl = Cl
+q.Cq = Cq
+q.epsilon2 = epsilon2
+q.limiter = Qlimiter
+q.balsaraShearCorrection = balsaraCorrection
 packages = [hydro]
 
 #-------------------------------------------------------------------------------

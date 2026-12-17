@@ -86,15 +86,12 @@ commandLine(asph = False,
             nTensile = 8,
             
             # Hydro
-            Qconstructor = MonaghanGingoldViscosity2d,
-            #Qconstructor = TensorMonaghanGingoldViscosity2d,
             Cl = 1.0,
             Cq = 0.75,
             Qlimiter = False,
             balsaraCorrection = True,
             epsilon2 = 1e-4,
             negligibleSoundSpeed = 1e-5,
-            csMultiplier = 0.1,
             hmin = 0.004,
             hmax = 10.0,
             hminratio = 0.1,
@@ -139,19 +136,19 @@ commandLine(asph = False,
 # Decide on our hydro algorithm.
 if SVPH:
     if ASPH:
-        HydroConstructor = ASVPHFacetedHydro
+        HydroConstructor = Spheral.ASVPH
     else:
-        HydroConstructor = SVPHFacetedHydro
+        HydroConstructor = Spheral.SVPH
 elif CRKSPH:
     if ASPH:
-        HydroConstructor = ACRKSPHHydro
+        HydroConstructor = Spheral.ACRKSPH
     else:
-        HydroConstructor = CRKSPHHydro
+        HydroConstructor = Spheral.CRKSPH
 else:
     if ASPH:
-        HydroConstructor = ASPHHydro
+        HydroConstructor = Spheral.ASPH
     else:
-        HydroConstructor = SPHHydro
+        HydroConstructor = Spheral.SPH
 
 # Data output info.
 dataDir = "constant-%i" % n
@@ -261,7 +258,7 @@ diskProfile = KeplerianPressureDiskProfile(G0, M0, gamma, rmax, Rc, rho0, fPr)
 # Set node positions, masses, and H's for this domain.
 if restoreCycle is None:
     from VoronoiDistributeNodes import distributeNodes2d as distributeNodes
-    print "Generating node distribution."
+    print("Generating node distribution.")
     if lattice:
         generator = GenerateNodeDistribution2d(2*n,2*n,
                                                rho = rho0,
@@ -281,7 +278,7 @@ if restoreCycle is None:
                                                    nNodePerh = nPerh)
     n1 = generator.globalNumNodes()
 
-    print "Distributing nodes amongst processors."
+    print("Distributing nodes amongst processors.")
     distributeNodes((diskNodes, generator))
     output('mpi.reduce(diskNodes.numInternalNodes, mpi.MIN)')
     output('mpi.reduce(diskNodes.numInternalNodes, mpi.MAX)')
@@ -301,13 +298,8 @@ if restoreCycle is None:
 # Set an external pressure on the disk equivalent to the pressure at the
 # cutoff radius.
 #-------------------------------------------------------------------------------
-<<<<<<< mine
-#externalPressure = diskProfile.rho(rmax)*(gamma-1.0)*diskProfile.eps(rmax)
-#eos.externalPressure = externalPressure
-=======
 externalPressure = diskProfile.rho(1.1*rmax)*(eos.gamma-1.0)*diskProfile.eps(1.1*rmax)
 eos.externalPressure = externalPressure
->>>>>>> theirs
 
 #-------------------------------------------------------------------------------
 # Construct a DataBase to hold our node list
@@ -319,21 +311,61 @@ output('db.numNodeLists')
 output('db.numFluidNodeLists')
 
 #-------------------------------------------------------------------------------
+# Construct the hydro physics object.
+#-------------------------------------------------------------------------------
+if SVPH:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             densityUpdate = densityUpdate,
+                             XSVPH = XSPH,
+                             linearConsistent = linearConsistent,
+                             generateVoid = False,
+                             HUpdate = HUpdate,
+                             fcentroidal = fcentroidal,
+                             fcellPressure = fcellPressure,
+                             xmin = (-2.0, -2.0),
+                             xmax = (3.0, 3.0))
+# xmin = Vector(x0 - 0.5*(x2 - x0), y0 - 0.5*(y2 - y0)),
+# xmax = Vector(x2 + 0.5*(x2 - x0), y2 + 0.5*(y2 - y0)))
+elif CRKSPH:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             filter = filter,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             XSPH = XSPH,
+                             densityUpdate = densityUpdate,
+                             HUpdate = HUpdate)
+else:
+    hydro = HydroConstructor(dataBase = db,
+                             W = WT,
+                             WPi = WTPi,
+                             cfl = cfl,
+                             compatibleEnergyEvolution = compatibleEnergy,
+                             gradhCorrection = gradhCorrection,
+                             XSPH = XSPH,
+                             densityUpdate = densityUpdate,
+                             HUpdate = HUpdate,
+                             epsTensile = epsilonTensile,
+                             nTensile = nTensile)
+#-------------------------------------------------------------------------------
 # Construct the artificial viscosity.
 #-------------------------------------------------------------------------------
-q = Qconstructor(Cl, Cq)
+q = hydro.Q
+q.Cl = Cl
+q.Cq = Cq
 q.limiter = Qlimiter
 q.balsaraShearCorrection = balsaraCorrection
 q.epsilon2 = epsilon2
 q.negligibleSoundSpeed = negligibleSoundSpeed
-q.csMultiplier = csMultiplier
 output('q')
 output('q.Cl')
 output('q.Cq')
 output('q.limiter')
 output('q.epsilon2')
 output('q.negligibleSoundSpeed')
-output('q.csMultiplier')
 output('q.balsaraShearCorrection')
 
 #-------------------------------------------------------------------------------
@@ -347,54 +379,10 @@ output("gravity.coreRadius")
 output("gravity.origin")
 output("gravity.deltaPotentialFraction")
 
-#-------------------------------------------------------------------------------
-# Construct the hydro physics object.
-#-------------------------------------------------------------------------------
-if SVPH:
-    hydro = HydroConstructor(W = WT, 
-                             Q = q,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             densityUpdate = densityUpdate,
-                             XSVPH = XSPH,
-                             linearConsistent = linearConsistent,
-                             generateVoid = False,
-                             HUpdate = HUpdate,
-                             fcentroidal = fcentroidal,
-                             fcellPressure = fcellPressure,
-                             xmin = Vector(-2.0, -2.0),
-                             xmax = Vector(3.0, 3.0))
-# xmin = Vector(x0 - 0.5*(x2 - x0), y0 - 0.5*(y2 - y0)),
-# xmax = Vector(x2 + 0.5*(x2 - x0), y2 + 0.5*(y2 - y0)))
-elif CRKSPH:
-    hydro = HydroConstructor(W = WT, 
-                             WPi = WTPi, 
-                             Q = q,
-                             filter = filter,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             XSPH = XSPH,
-                             densityUpdate = densityUpdate,
-                             HUpdate = HUpdate)
-else:
-    hydro = HydroConstructor(W = WT,
-                             WPi = WTPi,
-                             Q = q,
-                             cfl = cfl,
-                             compatibleEnergyEvolution = compatibleEnergy,
-                             gradhCorrection = gradhCorrection,
-                             XSPH = XSPH,
-                             densityUpdate = densityUpdate,
-                             HUpdate = HUpdate,
-                             epsTensile = epsilonTensile,
-                             nTensile = nTensile)
 output("hydro")
-output("hydro.kernel()")
-output("hydro.PiKernel()")
 output("hydro.cfl")
 output("hydro.compatibleEnergyEvolution")
 output("hydro.densityUpdate")
-output("hydro.HEvolution")
 
 packages = [hydro]
 

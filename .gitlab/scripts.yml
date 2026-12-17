@@ -84,6 +84,7 @@
     - if [[ -d $INSTALL_DIR ]]; then $RUN_CMD -n $NPROC drm $INSTALL_DIR; else echo "No install exists."; fi
     - cd $CI_BUILD_DIR
     - ./$SCRIPT_DIR/devtools/host-config-build.py --no-clean --build --nprocs $NPROC --host-config gitlab.cmake --install-dir $INSTALL_DIR
+    - $RUN_CMD -n $NPROC dchmod --mode g+rx $INSTALL_DIR
   artifacts:
     paths:
       - ci-dir.txt
@@ -173,6 +174,8 @@
     - echo $DEV_PKG_NAME &> dev-pkg-name.txt
     - echo $CI_BUILD_DIR &> ci-dir.txt
     - echo $INSTALL_DIR &> install-dir.txt
+    - ml load mpifileutils
+    - if [[ -d $TPL_DIR ]]; then $RUN_CMD -n $NPROC drm $TPL_DIR; else echo "No tpl dir exists."; fi
     - mkdir -p $CI_BUILD_DIR/$DEV_PKG_NAME && cp -a $CI_PROJECT_DIR/. $CI_BUILD_DIR/$DEV_PKG_NAME
     - cd $CI_BUILD_DIR/$DEV_PKG_NAME
 
@@ -198,16 +201,17 @@
     - DEV_PKG_NAME=$(cat dev-pkg-name.txt)
 
     - cp $CI_BUILD_DIR/$DEV_PKG_NAME.tar.gz .
+    - ml load mpifileutils
     - tar -xzf $DEV_PKG_NAME.tar.gz
     - cd $DEV_PKG_NAME
     # Bring the tar of the spack and spack package repos
     - SPACK_CACHE_DIR=spack-dev-pkg.tar.gz
-    - cp $CI_BUILD_DIR/$SPACK_CACHE_DIR .
+    - mkdir -p "$INSTALL_DIR"
+    - tar -xzf $CI_BUILD_DIR/$SPACK_CACHE_DIR -C $INSTALL_DIR
 
     # Since TPL_DIR is not set, we assume SPACK_CACHE_DIR untars to spheral-spack-tpls
-    - env INSTALL_DIR=$INSTALL_DIR DEV_PKG_SPEC=$DEV_PKG_SPEC SCRIPT_DIR=$SCRIPT_DIR SPACK_CACHE_DIR=$SPACK_CACHE_DIR
+    - env INSTALL_DIR=$INSTALL_DIR DEV_PKG_SPEC=$DEV_PKG_SPEC SCRIPT_DIR=$SCRIPT_DIR NPROC=$NPROC
       bash ./$SCRIPT_DIR/lc/install-from-dev-pkg.sh
-    - ml load mpifileutils
     - $RUN_CMD -n $NPROC dchmod --mode go+rx $INSTALL_DIR
 
   artifacts:
@@ -230,6 +234,16 @@
 
     - ln -sfn $INSTALL_DIR /usr/gapps/Spheral/$SYS_TYPE/$ALIAS
 
+docs-only:
+  stage: init
+  variables:
+    GIT_STRATEGY: none
+  extends: [.toss_shell1]
+  rules:
+    - !reference [.run_docs_rule, rules]
+  script:
+    - echo "Full CI is not required for a docs-only branch"
+
 # ------------------------------------------------------------------------------
 # Scheduled Cleanup
 # ------------------------------------------------------------------------------
@@ -242,7 +256,7 @@ clean_old_dirs:
     GIT_STRATEGY: none
   extends: [.toss_perf_resource]
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_PIPELINE_SCHEDULE_DESCRIPTION == "Cleanup"'
+    - !reference [.cleanup_rule, rules]
   # Prevent this job from getting artifacts
   dependencies: []
   script:
@@ -259,7 +273,7 @@ clean_old_perfs:
     GIT_SUBMODULE_STRATEGY: recursive
   extends: [.toss_perf_resource]
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_PIPELINE_SCHEDULE_DESCRIPTION == "Cleanup"'
+    - !reference [.cleanup_rule, rules]
   # Prevent this job from getting artifacts
   dependencies: []
   script:
@@ -270,6 +284,22 @@ clean_old_perfs:
 # ------------------------------------------------------------------------------
 # Script Utilities
 # ------------------------------------------------------------------------------
+
+.cleanup_rule:
+  rules:
+    - !reference [.skip_docs_rule, rules]
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_PIPELINE_SCHEDULE_DESCRIPTION == "Cleanup"'
+      when: always
+
+.run_docs_rule:
+  rules:
+    - if: '$CI_COMMIT_BRANCH =~ /^docs\//'
+      when: always
+
+.skip_docs_rule:
+  rules:
+    - if: '$CI_COMMIT_BRANCH =~ /^docs\//'
+      when: never
 
 .merge_pr_rule:
   rules:

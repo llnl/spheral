@@ -1,4 +1,4 @@
-Version vYYYY.MM.p -- Release date YYYY-MM-DD
+Version v2026.12.0 -- Release date 2026-12-10
 ==============================================
   * Important Notes:
 
@@ -11,38 +11,79 @@ Notable changes include:
     * Converted SpheralMessage macros to behave like streams rather than functions.
     * Moved massRZ and massDensityRZ to NodeLists (out of RZ hydro specializations).
     * Moved RZ iniitalization of node properties to generation/distribution stage, so the correct state is available immediately during script generation.
-    * Volume upgrade
+    * Volume upgrade:
       * Separates the volume calculation from RKCorrections and adds controls for when the volume is updated. Previously, the Voronoi was being calculated way too often in VoronoiCells and getting overwritten by the volumes from RKCorrections.
       * Makes VoronoiCells inherit from VolumeUpdate. It optionally overwrites its own volume calculation with the user's choice of volume.
       * Lets the user choose the volume for all packages, not just RKCorrections.
       * Stores both 3D (annulus or spherical shell) volume and patch volume, which are the same in Cartesian coordinates.
-    * Physics package requirements upgrade
-      * requireConnectivity, requireGhostConnectivity, requireOverlapConnectivity, requireIntersectionConnectivity have been replaced by requireConnectivity
-        * Returns {conn, ghost, overlap, intersection}
-      * requireVoronoiCells has been replaced by requireVolumes
-        * Returns {explicit, implicit, voronoi}
-      * requireReproducingKernels, requireReproducingKernelInFinalize, requireReproducingKernelHessian have been replaced by requireReproducingKernels
-        * Returns tuple {explicit, implicit, hessian}
+    * Physics package requirements upgrade.
+      * requireConnectivity, requireGhostConnectivity, requireOverlapConnectivity, requireIntersectionConnectivity have been replaced by requireConnectivity.
+        * Returns {conn, ghost, overlap, intersection}.
+      * requireVoronoiCells has been replaced by requireVolumes.
+        * Returns {explicit, implicit, voronoi}.
+      * requireReproducingKernels, requireReproducingKernelInFinalize, requireReproducingKernelHessian have been replaced by requireReproducingKernels.
+        * Returns tuple {explicit, implicit, hessian}.
+    * Adding the ability to create Python ArtificialViscosty implementations (this was inadvertently lost during the conversion of the ArtificialViscosities for use on GPUs).
+      * Note: Python overrides only work on CPU runs
+    * Added rolling restarts to SpheralController (rollingRestartStep, rollingRestartWallTime, rollingRestartMax): restart files written on a cycle and/or wall clock cadence, keeping only the most recent few.
+    * Singularity can now be brought in as a TPL.
+    * ArtificialViscosity value/view design is completely refactored. Initial tests show ~10% speedups for CPU tests and 5-15% speedup for GPU tests.
+      * Removes the use of CHAI managed pointers.
+      * Eliminates on-device dynamic polymorphism for the virtual function QPiij using an std::variant design.
+      * Allows the value class to inherit from the view class, mirroring our other value/view implementations.
+      * The dynamic stack limit on-device is no longer increased by default.
+    * FacetedVolumes (Box1d, Polygon, and Polyhedron) now can optionally check if a line segment intersects just the boundary (instead of counting segments on the interior as intersecting). Default is old behavior such that interior segments are counted as intersecting.
+    * performance_analysis.py now has a --max-months input to set how many months of data to use for the statistics and a --num-perf-tests for a number of benchmarks to use.
 
   * Build changes / improvements:
+    * Major overhaul to CMake system:
+      * CXX library is now a monolithic static, shared, or interface (for dev builds) library.
+      * Instead of modifying global lists in functions, targets are created at prior to start of the building the source libraries and modified directly. This did require some care regarding HIP and CUDA language options that were handled directly by BLT before. Results in significantly fewer global CMake variables.
+      * One downside is that the cpp only tests now must depend on the entire `Spheral_CXX` target instead of individual packages.
+      * Removed unused SPHERAL_SUBMOD_DEPENDS variable.
+      * `spheral_add_obj_library` no longer takes the name of the list being modified as an argument. Instead, the `SPHERAL_ACTIVE_CXX_TARGET` variable is set in the parent scope, providing the name of the CXX target.
+      * `spheral_add_obj_library` is renamed to `spheral_add_package`.
+      * Removed unnecessary `include_directories(.)` calls.
+      * The PYB11 targets no longer depend on TPLs directly. Instead, they depend on the Spheral_CXX target, which depends on the TPLs. This fixes a major issue involving destruction of static variables at exit from the python.
+    * Build definition SPHERAL_GPU_ENABLED renamed to SPHERAL_ENABLE_GPU to be consistent with other CMake/compiler/preprocessor definitions.
     * Moved GPU and OpenMP code to new "Threading" package (from "Utilities").
     * Update to Thicket version 2026.1.0.
     * Improved the buildcache generation logic to include a tar of the Spack and Spack packages repos.
     * Performance testing and CI improvements:
       * Enable CI to run for Debug HIP builds.
+      * Documentation-only branches now use lightweight CI instead of the full build and test pipeline.
+      * Tests that use a whole node now get the `--nn=1` flag.
     * Changing LC GNU compiler to 13.3.1.
     * Using Hubcast instead of Gitlab mirroring to run CI on LC machines.
     * Update to Spack 1.2.2 as well as some TPLS:
       * Boost updated from 1.87 to 1.90.
       * Caliper updated from 2.11 to 2.14.
-      * Axom updated from 0.12.0 to 0.14.0.
+      * Axom updated to 0.15.0 for develop builds.
       * Sundials updated from 7.0.0 to 7.7.0.
       * Installs are moved from $spack/opts to $spack/../installs.
+      * Minimum CMake version from 3.24 to 3.29.2.
+    * Update Spack spack-packages to v2026.10.1.
+      * Added ROCM 7.2.1 toolchain, although it is not the default.
+        * Spack now rejects LLVM AMDGPU 7.2.1 or newer for Spheral releases through 2026.06.
+      * LC Cray builds now use external CMake 3.29.2 instead of 3.24.2 for LLVM Flang runtime library detection.
+      * CHAI updated from 2025.12.0 to 2026.07.0.
+      * Spheral now links to `umpire::umpire`, removing deprecated Umpire target warnings from Spheral builds.
+      * Corrected the external Automake version from 1.13.4 to 1.16.1 in the TOSS system configuration.
+    * Docker now uses 4 processors for the C++ and Pybind11 build portions.
+    * Added high level architecture design documentation for Spheral development
 
   * Bug Fixes / improvements:
+    * Added C++ parity coverage for Neighbor tests and corrected ConnectivityMap intersection validation to compare against computed results.
     * Added a dummy test that runs first in the performance test suite. This avoids an issue on certain machines where the first job run in an allocation is significantly slower.
     * Consistency fix for differentMatij material coupling in FSISPH.
-    * GenerateRatioSphere accessing the wrong element when SPH = True
+    * GenerateRatioSphere accessing the wrong element when SPH = True.
+    * Bugfix for strain-porosity in power-law compaction regime from Sean Wiggins (apparently the paper by Collins et al. had a typo).
+    * Another bugfix for Jaumann rate definition in all solid hydro packages (issue #534).
+    * Added new strain model PlasticBenzAsphaugStrain to DamageModel physics package.
+    * Fixed bugs affecting 2D rejecters in RejecterBase helper.
+    * Fixed bugs for matplotlib plotting of polygons.
+    * The default damage coupling (PairMaxDamageNodeCoupling) was decoupling nodes in different NodeLists when damage is on, but this changed the behaviour of nodes without damage. We have removed the NodeList check from the decoupling criterion to avoid this side-effect.
+    * Some deprecated Hydro tests have been updated.
 
 Version v2026.06.0 -- Release date 2026-06-22
 ==============================================
