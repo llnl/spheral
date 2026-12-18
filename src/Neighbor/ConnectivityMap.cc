@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <ctime>
+#include <limits>
 using std::vector;
 using std::map;
 using std::string;
@@ -746,7 +747,7 @@ computeConnectivity() {
   FieldList<Dimension, int> flagNodeDone = dataBase.newGlobalFieldList(0);
 
   // Keep track of the most distant neighbor for each point to enforce maxNeighors
-  auto maxEta2 = dataBase.newGlobalFieldList(std::pair<Scalar, size_t>(0.0, 0u));
+  auto maxEta2 = dataBase.newGlobalFieldList(std::pair<Scalar, size_t>(std::numeric_limits<Scalar>::max(), 0u));
 
   // Get the position and H fields.
   const auto position = dataBase.globalPosition();
@@ -847,6 +848,11 @@ computeConnectivity() {
   }
 
   // Remove any culled node pairs and copy to the actual NodePairList
+  {
+    std::ranges::sort(nodePairs2kill);
+    const auto [first, last] = std::ranges::unique(nodePairs2kill);
+    nodePairs2kill.erase(first, last);
+  }
   removeElements(nodePairs, nodePairs2kill);
   mNodePairListPtr = std::make_shared<NodePairList>(std::move(nodePairs));
 
@@ -855,12 +861,6 @@ computeConnectivity() {
     sortPairs(*mNodePairListPtr, mKeys);
   } else {
     std::sort(mNodePairListPtr->begin(), mNodePairListPtr->end());
-  }
-
-  // Build the number of neighbors per point
-  for (const auto& p: *mNodePairListPtr) {
-    ++mNumNeighbors(p.i_list, p.i_node);
-    ++mNumNeighbors(p.j_list, p.j_node);
   }
 
   // Overlap  and intersection connectivity are based on the per-point neighbors, so build that if necessary
