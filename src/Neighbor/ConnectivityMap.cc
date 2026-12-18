@@ -700,14 +700,17 @@ computeConnectivity() {
   // Simultaneously find the maximum kernel extent.
   DataBase<Dimension> dataBase;
   auto kernelExtent = 0.0;
+  std::vector<size_t> maxNumNeighbors;
   for (auto* nptr: mNodeLists) {
     dataBase.appendNodeList(const_cast<NodeList<Dimension>&>(*nptr));
     kernelExtent = max(kernelExtent, (*nptr).neighbor().kernelExtent());
+    maxNumNeighbors.push_back(nptr->maxNumNeighbors());
   }
   const auto kernelExtent2 = kernelExtent*kernelExtent;
+  const size_t numNodeLists = dataBase.numNodeLists();
+  CHECK(maxNumNeighbors.size() == numNodeLists);
 
   // Erase any prior information.
-  const size_t numNodeLists = dataBase.numNodeLists();
   mOffsets.clear();
   mConnectivity.clear();
   mNodeTraversalIndices = vector<vector<int>>(numNodeLists);
@@ -742,11 +745,15 @@ computeConnectivity() {
   // Create a list of flags to keep track of which nodes have been completed thus far.
   FieldList<Dimension, int> flagNodeDone = dataBase.newGlobalFieldList(0);
 
+  // Keep track of the most distant neighbor for each point to enforce maxNeighors
+  auto maxEta2 = dataBase.newGlobalFieldList(std::pair<Scalar, size_t>(0.0, 0u));
+
   // Get the position and H fields.
   const auto position = dataBase.globalPosition();
   const auto H = dataBase.globalHfield();
 
   std::vector<NodePairIdxType> nodePairs;
+  std::vector<size_t> nodePairs2kill;
   if (mNodePairListPtr) {
     nodePairs.reserve(mNodePairListPtr->size());
   }
@@ -774,10 +781,7 @@ computeConnectivity() {
         // Iterate over the full of NodeLists again to work on the master nodes.
         for (auto iNodeList = 0u; iNodeList != numNodeLists; ++iNodeList) {
           const auto nmaster = masterLists[iNodeList].size();
-#pragma omp parallel 
           {
-            std::vector<NodePairIdxType> nodePairs_private;
-#pragma omp for schedule(dynamic)
             for (auto k = 0u; k < nmaster; ++k) {
               const auto i = masterLists[iNodeList][k];
               CHECK2(flagNodeDone(iNodeList, i) == 0, "(" << iNodeList << " " << i << ")");
@@ -787,9 +791,6 @@ computeConnectivity() {
               const auto& Hi = H(iNodeList, i);
               auto&       worki = mNodeLists[iNodeList]->work();
               const auto start = Timing::currentTime();
-
-              // We keep track of the Morton indices.
-              vector<vector<pair<int, Key>>> keys(numNodeLists);
 
               // Iterate over the neighbor NodeLists.
               for (auto jNodeList = 0u; jNodeList != numNodeLists; ++jNodeList) {
@@ -810,27 +811,43 @@ computeConnectivity() {
 
                     // We don't include self-interactions.
                     if ((iNodeList != jNodeList) or (i != j)) {
-                      if (calculatePairInteraction(iNodeList, i, jNodeList, j, firstGhostNodej)) nodePairs_private.push_back(NodePairIdxType(i, iNodeList, j, jNodeList));
-                      if (domainDecompIndependent) keys[jNodeList].push_back(std::make_pair(j, mKeys(jNodeList, j)));
+                      if (calculatePairInteraction(iNodeList, i, jNodeList, j, firstGhostNodej)) {
+                        if ((mNumNeighbors(iNodeList,i) < maxNumNeighbors[iNodeList] or eta2i < maxEta2(iNodeList,i).first) and
+                            (mNumNeighbors(jNodeList,j) < maxNumNeighbors[jNodeList] or eta2j < maxEta2(jNodeList,j).first)) {
+                          nodePairs.push_back(NodePairIdxType(i, iNodeList, j, jNodeList));
+                          if (mNumNeighbors(iNodeList,i) == maxNumNeighbors[iNodeList]) {
+                            CHECK(eta2i < maxEta2(iNodeList,i).first);
+                            nodePairs2kill.push_back(maxEta2(iNodeList,i).second);
+                            maxEta2(iNodeList,i) = std::make_pair(eta2i, nodePairs.size() - 1u);
+                          } else {
+                            ++mNumNeighbors(iNodeList,i);
+                          }
+                          if (mNumNeighbors(jNodeList,j) == maxNumNeighbors[jNodeList]) {
+                            CHECK(eta2j < maxEta2(jNodeList,j).first);
+                            nodePairs2kill.push_back(maxEta2(jNodeList,j).second);
+                            maxEta2(jNodeList,j) = std::make_pair(eta2j, nodePairs.size() - 1u);
+                          } else {
+                            ++mNumNeighbors(jNodeList,j);
+                          }
+                        }
+                      }
                     }
                   }
                 }
               }
-              CHECK(keys.size() == numNodeLists);
         
               // Flag this master node as done.
               flagNodeDone(iNodeList, i) = 1;
               worki(i) += Timing::difference(start, Timing::currentTime());
             }
-            
-            // Merge the NodePairList
-#pragma omp critical
-            nodePairs.insert(nodePairs.end(), nodePairs_private.begin(), nodePairs_private.end());
           } // end OMP parallel
         }
       }
     }
   }
+
+  // Remove any culled node pairs and copy to the actual NodePairList
+  removeElements(nodePairs, nodePairs2kill);
   mNodePairListPtr = std::make_shared<NodePairList>(std::move(nodePairs));
 
   // Sort the NodePairList in order to enforce domain decomposition independence.

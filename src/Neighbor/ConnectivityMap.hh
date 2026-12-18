@@ -31,6 +31,7 @@ public:
   //--------------------------- Public Interface ---------------------------//
   using const_iterator = std::vector<int>::const_iterator;
   using NodeCouplingPtr = std::shared_ptr<NodeCoupling>;
+  using Scalar = typename Dimension::Scalar;
   using Vector = typename Dimension::Vector;
   using SymTensor = typename Dimension::SymTensor;
 
