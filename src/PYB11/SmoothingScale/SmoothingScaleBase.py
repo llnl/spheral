@@ -27,7 +27,8 @@ class SmoothingScaleBase(Physics):
     def pyinit(self,
                HUpdate = "HEvolutionType",
                fixShape = "const bool",
-               radialOnly = "const bool"):
+               radialOnly = "const bool",
+               uniformWeighting = "const bool"):
         "SmoothingScaleBase constructor"
 
     #...........................................................................
@@ -132,3 +133,4 @@ call Physics::registerState for instance to create full populated State objects.
     damping = PYB11property("double", "damping", "damping", doc="exponent on the change in smoothing parameter, e.g. 0.5 / dim, for use in iterateIdealH")
     fixShape = PYB11property("bool", "fixShape", "fixShape", doc="Force the H tensor shape to be fixed -- only adjust volume")
     radialOnly = PYB11property("bool", "radialOnly", "radialOnly", doc="Force the H tensor to evolve solely in the radial direction")
+    uniformWeighting = PYB11property("bool", "uniformWeighting", "uniformWeighting", doc="Weight nodes between NodeLists evenly")

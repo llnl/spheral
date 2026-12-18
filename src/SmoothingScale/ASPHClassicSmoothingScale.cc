@@ -38,8 +38,9 @@ ASPHClassicSmoothingScale<Dimension>::
 ASPHClassicSmoothingScale(const HEvolutionType HUpdate,
                           const TableKernel<Dimension>& W,
                           const bool fixShape,
-                          const bool radialOnly):
-  SmoothingScaleBase<Dimension>(HUpdate, fixShape, radialOnly),
+                          const bool radialOnly,
+                          const bool uniformWeighting):
+  SmoothingScaleBase<Dimension>(HUpdate, fixShape, radialOnly, uniformWeighting),
   mWT(W),
   mZerothMoment(FieldStorageType::CopyFields),
   mFirstMoment(FieldStorageType::CopyFields),
@@ -205,7 +206,7 @@ evaluateDerivatives(const typename Dimension::Scalar time,
                        ejj < eij ? 2.0 :
                        0.0);
       } else {
-        fweightij = nodeListi == nodeListj ? 1.0 : mj*rhoi/(mi*rhoj);
+        fweightij = mUniformWeighting or (nodeListi == nodeListj) ? 1.0 : mj*rhoi/(mi*rhoj);
         fispherical = 1.0;
         fjspherical = 1.0;
       }

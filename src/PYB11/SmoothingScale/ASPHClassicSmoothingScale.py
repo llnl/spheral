@@ -26,7 +26,8 @@ class ASPHClassicSmoothingScale(SmoothingScaleBase):
                HUpdate = "HEvolutionType",
                W = "const TableKernel<%(Dimension)s>&",
                fixShape = ("const bool", "false"),
-               radialOnly = ("const bool", "false")):
+               radialOnly = ("const bool", "false"),
+               uniformWeighting = ("const bool", "false")):
         "ASPHClassicSmoothingScale constructor"
 
     #...........................................................................

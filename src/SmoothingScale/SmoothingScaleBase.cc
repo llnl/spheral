@@ -21,10 +21,12 @@ template<typename Dimension>
 SmoothingScaleBase<Dimension>::
 SmoothingScaleBase(const HEvolutionType HUpdate,
                    const bool fixShape,
-                   const bool radialOnly):
+                   const bool radialOnly,
+                   const bool uniformWeighting):
   Physics<Dimension>(),
   mFixShape(fixShape),
   mRadialOnly(radialOnly),
+  mUniformWeighting(uniformWeighting),
   mDamping(1.0),
   mHEvolution(HUpdate),
   mHideal(FieldStorageType::CopyFields),

@@ -34,7 +34,8 @@ public:
   ASPHSmoothingScale(const HEvolutionType HUpdate,
                      const TableKernel<Dimension>& W,
                      const bool fixShape = false,
-                     const bool radialOnly = false);
+                     const bool radialOnly = false,
+                     const bool uniformWeighting = false);
   ASPHSmoothingScale() = delete;
   virtual ~ASPHSmoothingScale() = default;
 
@@ -99,6 +100,7 @@ private:
 
   using SmoothingScaleBase<Dimension>::mFixShape;
   using SmoothingScaleBase<Dimension>::mRadialOnly;
+  using SmoothingScaleBase<Dimension>::mUniformWeighting;
   using SmoothingScaleBase<Dimension>::mHidealFilterPtr;
   using SmoothingScaleBase<Dimension>::mRadialFunctorPtr;
   using SmoothingScaleBase<Dimension>::mRadius0;

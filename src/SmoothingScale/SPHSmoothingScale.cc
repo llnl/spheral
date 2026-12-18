@@ -61,8 +61,9 @@ equivalentRadius<Dim<3> >(const double n) {
 template<typename Dimension>
 SPHSmoothingScale<Dimension>::
 SPHSmoothingScale(const HEvolutionType HUpdate,
-                  const TableKernel<Dimension>& W):
-  SmoothingScaleBase<Dimension>(HUpdate, false, false),
+                  const TableKernel<Dimension>& W,
+                  const bool uniformWeighting):
+  SmoothingScaleBase<Dimension>(HUpdate, false, false, uniformWeighting),
   mWT(W),
   mZerothMoment(FieldStorageType::CopyFields),
   mFirstMoment(FieldStorageType::CopyFields) {
@@ -215,7 +216,7 @@ evaluateDerivatives(const typename Dimension::Scalar time,
                        ejj < eij ? 2.0 :
                        0.0);
       } else {
-        fweightij = nodeListi == nodeListj ? 1.0 : mj*rhoi/(mi*rhoj);
+        fweightij = mUniformWeighting or (nodeListi == nodeListj) ? 1.0 : mj*rhoi/(mi*rhoj);
         fispherical = 1.0;
         fjspherical = 1.0;
       }

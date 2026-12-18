@@ -40,8 +40,9 @@ ASPHSmoothingScale<Dimension>::
 ASPHSmoothingScale(const HEvolutionType HUpdate,
                    const TableKernel<Dimension>& W,
                    const bool fixShape,
-                   const bool radialOnly):
-  SmoothingScaleBase<Dimension>(HUpdate, fixShape, radialOnly),
+                   const bool radialOnly,
+                   const bool uniformWeighting):
+  SmoothingScaleBase<Dimension>(HUpdate, fixShape, radialOnly, uniformWeighting),
   mWT(W),
   mZerothMoment(FieldStorageType::CopyFields),
   mSecondMoment(FieldStorageType::CopyFields),
@@ -351,7 +352,7 @@ finalize(const Scalar time,
         auto& massSecondMomentj = massSecondMoment_thread(nodeListj, j);
 
         // Flag if this is a contiguous material pair or not.
-        sameMatij = (nodeListi == nodeListj); // and fragIDi == fragIDj);
+        sameMatij = mUniformWeighting or (nodeListi == nodeListj); // and fragIDi == fragIDj);
 
         // Node displacement.
         rij = ri - rj;

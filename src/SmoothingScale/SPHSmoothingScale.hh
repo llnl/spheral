@@ -25,7 +25,8 @@ public:
 
   // Constructors, destructor.
   SPHSmoothingScale(const HEvolutionType HUpdate,
-                    const TableKernel<Dimension>& W);
+                    const TableKernel<Dimension>& W,
+                    const bool uniformWeighting = false);
   SPHSmoothingScale() = delete;
   virtual ~SPHSmoothingScale() {}
 
@@ -66,6 +67,8 @@ private:
   const TableKernel<Dimension>& mWT;
   FieldList<Dimension, Scalar> mZerothMoment;
   FieldList<Dimension, Vector> mFirstMoment;
+
+  using SmoothingScaleBase<Dimension>::mUniformWeighting;
 };
 
 }

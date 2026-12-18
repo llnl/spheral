@@ -24,7 +24,8 @@ class SPHSmoothingScale(SmoothingScaleBase):
     # Constructors
     def pyinit(self,
                HUpdate = "HEvolutionType",
-               W = "const TableKernel<%(Dimension)s>&"):
+               W = "const TableKernel<%(Dimension)s>&",
+               uniformWeighting = ("const bool", "false")):
         "SPHSmoothingScale constructor"
 
     #...........................................................................

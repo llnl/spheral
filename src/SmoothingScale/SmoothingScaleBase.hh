@@ -46,7 +46,8 @@ public:
   // Constructors, destructor.
   SmoothingScaleBase(const HEvolutionType HUpdate,
                      const bool fixShape,
-                     const bool radialOnly);
+                     const bool radialOnly,
+                     const bool uniformWeighting);
   SmoothingScaleBase() = delete;
   virtual ~SmoothingScaleBase() = default;
 
@@ -96,8 +97,10 @@ public:
   // Special evolution flags
   bool fixShape() const                                                           { return mFixShape; }
   bool radialOnly() const                                                         { return mRadialOnly; }
+  bool uniformWeighting() const                                                   { return mUniformWeighting; }
   void fixShape(const bool x)                                                     { mFixShape = x; }
   void radialOnly(const bool x)                                                   { mRadialOnly = x; }
+  void uniformWeighting(const bool x)                                             { mUniformWeighting = x; }
 
   // Optional user functor to manipulate the final ideal H vote
   std::shared_ptr<HidealFilterType> HidealFilter() const                          { return mHidealFilterPtr; }
@@ -124,7 +127,7 @@ public:
 
 protected:
   //--------------------------- Protected Interface ---------------------------//
-  bool mFixShape, mRadialOnly;
+  bool mFixShape, mRadialOnly, mUniformWeighting;
   double mDamping;
   HEvolutionType mHEvolution;
   FieldList<Dimension, SymTensor> mHideal, mDHDt;

@@ -23,8 +23,8 @@ public:
   using SymTensor = typename Dimension::SymTensor;
 
   // Constructors, destructor.
-  FixedSmoothingScale(): SmoothingScaleBase<Dimension>(HEvolutionType::FixedH, false, false) {};
-  virtual ~FixedSmoothingScale() {};
+  FixedSmoothingScale(): SmoothingScaleBase<Dimension>(HEvolutionType::FixedH, false, false, false) {};
+  virtual ~FixedSmoothingScale() = default;
 
   // Increment the derivatives.
   virtual 
