@@ -260,6 +260,26 @@ class NeighborTestBase:
         return
 
     #---------------------------------------------------------------------------
+    # Test the per-node ConnectivityMap neighbor cap and stored counts.
+    #---------------------------------------------------------------------------
+    def testConnectivityMapNeighborCap(self):
+        maxNeighbors = 5
+        for nodes in self.dataBase.nodeLists:
+            nodes.maxNumNeighbors = maxNeighbors
+
+        self.dataBase.updateConnectivityMap(False, False, False)
+        cm = self.dataBase.connectivityMap(False, False, False)
+        degrees = [[0] * nodes.numNodes for nodes in self.dataBase.nodeLists]
+        for pair in cm.nodePairList:
+            degrees[pair.i_list][pair.i_node] += 1
+            degrees[pair.j_list][pair.j_node] += 1
+
+        for nodeListi, nodes in enumerate(self.dataBase.nodeLists):
+            for i, degree in enumerate(degrees[nodeListi]):
+                self.assertLessEqual(degree, maxNeighbors)
+                self.assertEqual(cm.numNeighborsForNode(nodeListi, i), degree)
+
+    #---------------------------------------------------------------------------
     # Test ConnectivityMap overlap neighbors
     #---------------------------------------------------------------------------
     def testConnectivityMapOverlapNeighbors(self):

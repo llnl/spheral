@@ -21,7 +21,7 @@
 
 #include <algorithm>
 #include <ctime>
-#include <limits>
+#include <tuple>
 using std::vector;
 using std::map;
 using std::string;
@@ -746,17 +746,20 @@ computeConnectivity() {
   // Create a list of flags to keep track of which nodes have been completed thus far.
   FieldList<Dimension, int> flagNodeDone = dataBase.newGlobalFieldList(0);
 
-  // Keep track of the most distant neighbor for each point to enforce maxNeighors
-  auto maxEta2 = dataBase.newGlobalFieldList(std::pair<Scalar, size_t>(std::numeric_limits<Scalar>::max(), 0u));
-
   // Get the position and H fields.
   const auto position = dataBase.globalPosition();
   const auto H = dataBase.globalHfield();
 
-  std::vector<NodePairIdxType> nodePairs;
-  std::vector<size_t> nodePairs2kill;
+  // Gather all candidate pairs before enforcing the per-node neighbor limits.  A
+  // pair is ranked by its larger normalized distance so pairs that are close to
+  // both endpoints are considered first.
+  struct CandidatePair {
+    NodePairIdxType pair;
+    Scalar eta2;
+  };
+  std::vector<CandidatePair> candidatePairs;
   if (mNodePairListPtr) {
-    nodePairs.reserve(mNodePairListPtr->size());
+    candidatePairs.reserve(mNodePairListPtr->size());
   }
   for (auto [iiNodeList, nptr]: enumerate(mNodeLists)) {
     const auto etaMax = nptr->neighbor().kernelExtent();
@@ -813,24 +816,8 @@ computeConnectivity() {
                     // We don't include self-interactions.
                     if ((iNodeList != jNodeList) or (i != j)) {
                       if (calculatePairInteraction(iNodeList, i, jNodeList, j, firstGhostNodej)) {
-                        if ((mNumNeighbors(iNodeList,i) < maxNumNeighbors[iNodeList] or eta2i < maxEta2(iNodeList,i).first) and
-                            (mNumNeighbors(jNodeList,j) < maxNumNeighbors[jNodeList] or eta2j < maxEta2(jNodeList,j).first)) {
-                          nodePairs.push_back(NodePairIdxType(i, iNodeList, j, jNodeList));
-                          if (mNumNeighbors(iNodeList,i) == maxNumNeighbors[iNodeList]) {
-                            CHECK(eta2i < maxEta2(iNodeList,i).first);
-                            nodePairs2kill.push_back(maxEta2(iNodeList,i).second);
-                            maxEta2(iNodeList,i) = std::make_pair(eta2i, nodePairs.size() - 1u);
-                          } else {
-                            ++mNumNeighbors(iNodeList,i);
-                          }
-                          if (mNumNeighbors(jNodeList,j) == maxNumNeighbors[jNodeList]) {
-                            CHECK(eta2j < maxEta2(jNodeList,j).first);
-                            nodePairs2kill.push_back(maxEta2(jNodeList,j).second);
-                            maxEta2(jNodeList,j) = std::make_pair(eta2j, nodePairs.size() - 1u);
-                          } else {
-                            ++mNumNeighbors(jNodeList,j);
-                          }
-                        }
+                        candidatePairs.push_back({NodePairIdxType(i, iNodeList, j, jNodeList),
+                                                  std::max(eta2i, eta2j)});
                       }
                     }
                   }
@@ -847,13 +834,40 @@ computeConnectivity() {
     }
   }
 
-  // Remove any culled node pairs and copy to the actual NodePairList
-  {
-    std::ranges::sort(nodePairs2kill);
-    const auto [first, last] = std::ranges::unique(nodePairs2kill);
-    nodePairs2kill.erase(first, last);
+  // Sort candidates nearest-first.  Morton keys provide a decomposition-
+  // independent tie-breaker when requested; otherwise the normal pair ordering
+  // gives deterministic results for the local node numbering.
+  std::sort(candidatePairs.begin(), candidatePairs.end(),
+            [&](const CandidatePair& a, const CandidatePair& b) {
+              if (a.eta2 != b.eta2) return a.eta2 < b.eta2;
+              if (domainDecompIndependent) {
+                auto ai = std::make_pair(mKeys(a.pair.i_list, a.pair.i_node), a.pair.i_list);
+                auto aj = std::make_pair(mKeys(a.pair.j_list, a.pair.j_node), a.pair.j_list);
+                auto bi = std::make_pair(mKeys(b.pair.i_list, b.pair.i_node), b.pair.i_list);
+                auto bj = std::make_pair(mKeys(b.pair.j_list, b.pair.j_node), b.pair.j_list);
+                if (aj < ai) std::swap(ai, aj);
+                if (bj < bi) std::swap(bi, bj);
+                return std::tie(ai, aj) < std::tie(bi, bj);
+              } else {
+                return a.pair.hash() < b.pair.hash();
+              }
+            });
+
+  // Greedily accept candidates while both endpoints have room.  Since accepted
+  // pairs are never evicted, mNumNeighbors remains exactly synchronized with
+  // the resulting pair list.
+  std::vector<NodePairIdxType> nodePairs;
+  nodePairs.reserve(candidatePairs.size());
+  for (const auto& candidate: candidatePairs) {
+    const auto& p = candidate.pair;
+    if (mNumNeighbors(p.i_list, p.i_node) < maxNumNeighbors[p.i_list] and
+        mNumNeighbors(p.j_list, p.j_node) < maxNumNeighbors[p.j_list]) {
+      nodePairs.push_back(p);
+      ++mNumNeighbors(p.i_list, p.i_node);
+      ++mNumNeighbors(p.j_list, p.j_node);
+    }
   }
-  removeElements(nodePairs, nodePairs2kill);
+
   mNodePairListPtr = std::make_shared<NodePairList>(std::move(nodePairs));
 
   // Sort the NodePairList in order to enforce domain decomposition independence.
