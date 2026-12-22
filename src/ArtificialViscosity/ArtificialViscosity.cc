@@ -38,6 +38,8 @@ ArtificialViscosity(const TableKernel<Dimension>& kernel):
   Physics<Dimension>(),
   mMaxViscousPressure(FieldStorageType::CopyFields),
   mEffViscousPressure(FieldStorageType::CopyFields),
+  mViscousLinearCoefficient(FieldStorageType::CopyFields),
+  mViscousQuadraticPressure(FieldStorageType::CopyFields),
   mRigorousVelocityGradient(false),
   mWT(kernel),
   mM(FieldStorageType::CopyFields),
@@ -81,6 +83,8 @@ registerDerivatives(DataBase<Dimension>& dataBase,
                     StateDerivatives<Dimension>& derivs) {
   derivs.enroll(mMaxViscousPressure);
   derivs.enroll(mEffViscousPressure);
+  derivs.enroll(mViscousLinearCoefficient);
+  derivs.enroll(mViscousQuadraticPressure);
 }
 
 //------------------------------------------------------------------------------
@@ -109,6 +113,8 @@ ArtificialViscosity<Dimension>::
 initializeProblemStartup(DataBase<Dimension>& dataBase) {
   dataBase.resizeFluidFieldList(mMaxViscousPressure, 0.0, HydroFieldNames::maxViscousPressure, false);
   dataBase.resizeFluidFieldList(mEffViscousPressure, 0.0, HydroFieldNames::effectiveViscousPressure, false);
+  dataBase.resizeFluidFieldList(mViscousLinearCoefficient, 0.0, HydroFieldNames::viscousLinearCoefficient, false);
+  dataBase.resizeFluidFieldList(mViscousQuadraticPressure, 0.0, HydroFieldNames::viscousQuadraticPressure, false);
   if (this->requireVelocityGradient() or this->balsaraShearCorrection()) {
     dataBase.resizeFluidFieldList(mDvDx, Tensor::zero(), HydroFieldNames::ArtificialViscosityVelocityGradient, false);
   }
@@ -313,6 +319,8 @@ ArtificialViscosity<Dimension>::
 dumpState(FileIO& file, const string& pathName) const {
   file.write(mMaxViscousPressure, pathName + "/maxViscousPressure");
   file.write(mEffViscousPressure, pathName + "/effViscousPressure");
+  file.write(mViscousLinearCoefficient, pathName + "/viscousLinearCoefficient");
+  file.write(mViscousQuadraticPressure, pathName + "/viscousQuadraticPressure");
   if (this->requireVelocityGradient() or this->balsaraShearCorrection()) {
     file.write(mDvDx, pathName + "/velocity_gradient");
   }
@@ -327,6 +335,14 @@ ArtificialViscosity<Dimension>::
 restoreState(const FileIO& file, const string& pathName) {
   file.read(mMaxViscousPressure, pathName + "/maxViscousPressure");
   file.read(mEffViscousPressure, pathName + "/effViscousPressure");
+  // Older restarts do not contain the split diagnostics; derivatives recompute them.
+  if (file.pathExists(pathName + "/viscousLinearCoefficient/NodeListNames")) {
+    file.read(mViscousLinearCoefficient, pathName + "/viscousLinearCoefficient");
+    file.read(mViscousQuadraticPressure, pathName + "/viscousQuadraticPressure");
+  } else {
+    mViscousLinearCoefficient = 0.0;
+    mViscousQuadraticPressure.assignFields(mEffViscousPressure);
+  }
   if (this->requireVelocityGradient() or this->balsaraShearCorrection()) {
     file.read(mDvDx, pathName + "/velocity_gradient");
   }

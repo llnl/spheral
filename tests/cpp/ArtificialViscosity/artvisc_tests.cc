@@ -9,6 +9,7 @@
 
 #include "NodeList/NodeList.hh"
 #include "ArtificialViscosity/LimitedMonaghanGingoldViscosity.hh"
+#include "ArtificialViscosity/ArtificialViscosityVariant.hh"
 #include "Kernel/TableKernel.hh"
 #include "Kernel/WendlandC4Kernel.hh"
 #include <Utilities/Logger.hh>
@@ -83,7 +84,129 @@ GPU_TYPED_TEST_P(ArtViscTypedTest, InitTests) {
    }
 }
 
-REGISTER_TYPED_TEST_SUITE_P(ArtViscTypedTest, InitTests);
+/// @brief Check the split against separate alpha-only and beta-only evaluations.
+template<typename QView>
+SPHERAL_HOST_DEVICE
+void checkScalarViscositySplit(const QView& Q,
+                              const Spheral::FieldListView<Spheral::Dim<3>, Scalar>& fCl,
+                              const Spheral::FieldListView<Spheral::Dim<3>, Scalar>& fCq,
+                              const Spheral::FieldListView<Spheral::Dim<3>, Spheral::Dim<3>::Tensor>& gradient,
+                              const Scalar ci, const Scalar cj, const Scalar velocity) {
+  using Dimension = Spheral::Dim<3>;
+  const auto xi = Dimension::Vector(0.0, 0.0, 0.0);
+  const auto xj = Dimension::Vector(1.0, 0.0, 0.0);
+  const auto vi = Dimension::Vector(velocity, 0.0, 0.0);
+  const auto vj = Dimension::Vector::zero();
+  const auto H = Dimension::SymTensor::one();
+  const auto eta = xi - xj;
+  const Scalar rhoi = 2.0, rhoj = 3.0;
+  Scalar Pi, Pj, Qi, Qj, Qli, Qlj, Qqi, Qqj;
+  Spheral::QPiijWithScalarSplit<Dimension>(Q, Qli, Qlj, Qqi, Qqj, Pi, Pj, Qi, Qj,
+                                          0u, 0u, 0u, 1u,
+                                          xi, H, eta, vi, rhoi, ci,
+                                          xj, H, eta, vj, rhoj, cj,
+                                          fCl, fCq, gradient);
+  SPHERAL_ASSERT_FLOAT_EQ(ci*Qli + Qqi, Qi);
+  SPHERAL_ASSERT_FLOAT_EQ(cj*Qlj + Qqj, Qj);
+  SPHERAL_ASSERT_FLOAT_EQ(Pi*rhoi*rhoi, Qi);
+  SPHERAL_ASSERT_FLOAT_EQ(Pj*rhoj*rhoj, Qj);
+
+  auto linearOnly = Q;
+  linearOnly.Cq(0.0);
+  Scalar Plini, Plinj, Qlini, Qlinj;
+  linearOnly.QPiij(Plini, Plinj, Qlini, Qlinj, 0u, 0u, 0u, 1u,
+                   xi, H, eta, vi, rhoi, ci, xj, H, eta, vj, rhoj, cj,
+                   fCl, fCq, gradient);
+  SPHERAL_ASSERT_FLOAT_EQ(ci*Qli, Qlini);
+  SPHERAL_ASSERT_FLOAT_EQ(cj*Qlj, Qlinj);
+
+  auto quadraticOnly = Q;
+  quadraticOnly.Cl(0.0);
+  Scalar Pquadi, Pquadj, Qquadi, Qquadj;
+  quadraticOnly.QPiij(Pquadi, Pquadj, Qquadi, Qquadj, 0u, 0u, 0u, 1u,
+                      xi, H, eta, vi, rhoi, ci, xj, H, eta, vj, rhoj, cj,
+                      fCl, fCq, gradient);
+  SPHERAL_ASSERT_FLOAT_EQ(Qqi, Qquadi);
+  SPHERAL_ASSERT_FLOAT_EQ(Qqj, Qquadj);
+}
+
+GPU_TYPED_TEST_P(ArtViscTypedTest, ScalarSplit) {
+  using Dimension = Spheral::Dim<3>;
+  using Tensor = Dimension::Tensor;
+  NodeList_t nodes("viscosity split", 2, 0);
+  Spheral::FieldList<Dimension, Scalar> fCl(Spheral::FieldStorageType::CopyFields);
+  Spheral::FieldList<Dimension, Scalar> fCq(Spheral::FieldStorageType::CopyFields);
+  Spheral::FieldList<Dimension, Tensor> gradient(Spheral::FieldStorageType::CopyFields);
+  fCl.appendNewField("linear multiplier", nodes, 0.5);
+  fCq.appendNewField("quadratic multiplier", nodes, 0.75);
+  gradient.appendNewField("gradient", nodes, -0.25*Tensor::one());
+  fCl(0, 1) = 1.5;
+  fCq(0, 1) = 1.25;
+  const auto fClView = fCl.view();
+  const auto fCqView = fCq.view();
+  const auto gradientView = gradient.view();
+  EXEC_IN_SPACE_BEGIN(TypeParam)
+    Spheral::MonaghanGingoldViscosityView<Dimension> Q(1.0, 2.0, false, false);
+    LimMonGArtView limitedQ(1.0, 2.0, false, false, 1.0, 0.2);
+    checkScalarViscositySplit(Q, fClView, fCqView, gradientView, 4.0, 7.0, 2.0);
+    checkScalarViscositySplit(limitedQ, fClView, fCqView, gradientView, 4.0, 7.0, 2.0);
+    checkScalarViscositySplit(Q, fClView, fCqView, gradientView, 0.0, 7.0, 2.0);
+    checkScalarViscositySplit(limitedQ, fClView, fCqView, gradientView, 0.0, 7.0, 2.0);
+    checkScalarViscositySplit(Q, fClView, fCqView, gradientView, 4.0, 7.0, -2.0);
+    checkScalarViscositySplit(limitedQ, fClView, fCqView, gradientView, 4.0, 7.0, -2.0);
+    Q.linearInExpansion(true);
+    Q.quadraticInExpansion(true);
+    limitedQ.linearInExpansion(true);
+    limitedQ.quadraticInExpansion(true);
+    Q.balsaraShearCorrection(true);
+    limitedQ.balsaraShearCorrection(true);
+    checkScalarViscositySplit(Q, fClView, fCqView, gradientView, 4.0, 7.0, -2.0);
+    checkScalarViscositySplit(limitedQ, fClView, fCqView, gradientView, 4.0, 7.0, -2.0);
+
+    // An analytic compression with zero sound speed still has a finite linear coefficient.
+    Q.balsaraShearCorrection(false);
+    const Spheral::FieldListView<Dimension, Scalar> noMultipliers;
+    const auto eta = Dimension::Vector(-1.0, 0.0, 0.0);
+    const auto zero = Dimension::Vector::zero();
+    const auto H = Dimension::SymTensor::one();
+    Scalar Pi, Pj, Qi, Qj, Qli, Qlj, Qqi, Qqj;
+    Spheral::QPiijWithScalarSplit<Dimension>(Q, Qli, Qlj, Qqi, Qqj, Pi, Pj, Qi, Qj,
+                                            0u, 0u, 0u, 1u,
+                                            zero, H, eta, -2.0*eta, 2.0, 0.0,
+                                            -eta, H, eta, zero, 3.0, 7.0,
+                                            noMultipliers, noMultipliers, gradientView);
+    SPHERAL_ASSERT_FLOAT_EQ(Qli, 4.0/1.01);
+    SPHERAL_ASSERT_FLOAT_EQ(Qqi, 16.0/(1.01*1.01));
+
+    // Tensor models preserve their diagnostic pressure entirely in the explicit output.
+    Spheral::TensorMonaghanGingoldViscosityView<Dimension> tensorQ(1.0, 2.0);
+    Tensor tensorPi, tensorPj;
+    Spheral::QPiijWithScalarSplit<Dimension>(tensorQ, Qli, Qlj, Qqi, Qqj, tensorPi, tensorPj, Qi, Qj,
+                                            0u, 0u, 0u, 1u,
+                                            zero, H, eta, -2.0*eta, 2.0, 4.0,
+                                            -eta, H, eta, zero, 3.0, 7.0,
+                                            fClView, fCqView, gradientView);
+    SPHERAL_ASSERT_FLOAT_EQ(Qli, 0.0);
+    SPHERAL_ASSERT_FLOAT_EQ(Qlj, 0.0);
+    SPHERAL_ASSERT_FLOAT_EQ(Qqi, Qi);
+    SPHERAL_ASSERT_FLOAT_EQ(Qqj, Qj);
+    SPHERAL_ASSERT_TRUE(Qi > 0.0);
+    SPHERAL_ASSERT_TRUE(Qj > 0.0);
+
+    // FSISPH uses the pair sound speed; preserve pressure after conversion to the local one.
+    Scalar linear = 2.0, quadratic = 3.0;
+    Spheral::rescaleViscousLinearCoefficient(linear, quadratic, 5.0, 2.0);
+    SPHERAL_ASSERT_FLOAT_EQ(linear, 5.0);
+    SPHERAL_ASSERT_FLOAT_EQ(2.0*linear + quadratic, 13.0);
+    linear = 2.0;
+    quadratic = 3.0;
+    Spheral::rescaleViscousLinearCoefficient(linear, quadratic, 5.0, 0.0);
+    SPHERAL_ASSERT_FLOAT_EQ(linear, 0.0);
+    SPHERAL_ASSERT_FLOAT_EQ(quadratic, 13.0);
+  EXEC_IN_SPACE_END()
+}
+
+REGISTER_TYPED_TEST_SUITE_P(ArtViscTypedTest, InitTests, ScalarSplit);
 
 INSTANTIATE_TYPED_TEST_SUITE_P(ArtificialViscosity, ArtViscTypedTest,
                                typename Spheral::Test<EXEC_TYPES>::Types, );

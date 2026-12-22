@@ -308,6 +308,8 @@ evaluateDerivativesImpl(const Dimension::Scalar time,
   auto  localM = derivs.fields("local " + HydroFieldNames::M_SPHCorrection, Tensor::zero());
   auto  maxViscousPressure = derivs.fields(HydroFieldNames::maxViscousPressure, 0.0);
   auto  effViscousPressure = derivs.fields(HydroFieldNames::effectiveViscousPressure, 0.0);
+  auto  viscousLinearCoefficient = derivs.fields(HydroFieldNames::viscousLinearCoefficient, 0.0);
+  auto  viscousQuadraticPressure = derivs.fields(HydroFieldNames::viscousQuadraticPressure, 0.0);
   auto  rhoSumCorrection = derivs.fields(HydroFieldNames::massDensityCorrection, 0.0);
   auto& pairAccelerations = derivs.template get<PairAccelerationsType>(HydroFieldNames::pairAccelerations);
   auto& pairWork = derivs.template get<PairWorkType>(HydroFieldNames::pairWork);
@@ -327,6 +329,8 @@ evaluateDerivativesImpl(const Dimension::Scalar time,
   CHECK(localM.size() == numNodeLists);
   CHECK(maxViscousPressure.size() == numNodeLists);
   CHECK(effViscousPressure.size() == numNodeLists);
+  CHECK(viscousLinearCoefficient.size() == numNodeLists);
+  CHECK(viscousQuadraticPressure.size() == numNodeLists);
   CHECK(rhoSumCorrection.size() == numNodeLists);
   CHECK(XSPHWeightSum.size() == numNodeLists);
   CHECK(XSPHDeltaV.size() == numNodeLists);
@@ -362,6 +366,8 @@ evaluateDerivativesImpl(const Dimension::Scalar time,
     auto localM_thread = localM.threadCopy(threadStack);
     auto maxViscousPressure_thread = maxViscousPressure.threadCopy(threadStack, ThreadReduction::MAX);
     auto effViscousPressure_thread = effViscousPressure.threadCopy(threadStack);
+    auto viscousLinearCoefficient_thread = viscousLinearCoefficient.threadCopy(threadStack);
+    auto viscousQuadraticPressure_thread = viscousQuadraticPressure.threadCopy(threadStack);
     auto rhoSumCorrection_thread = rhoSumCorrection.threadCopy(threadStack);
     auto XSPHWeightSum_thread = XSPHWeightSum.threadCopy(threadStack);
     auto XSPHDeltaV_thread = XSPHDeltaV.threadCopy(threadStack);
@@ -402,6 +408,8 @@ evaluateDerivativesImpl(const Dimension::Scalar time,
       auto& localMi = localM_thread(nodeListi, i);
       auto& maxViscousPressurei = maxViscousPressure_thread(nodeListi, i);
       auto& effViscousPressurei = effViscousPressure_thread(nodeListi, i);
+      auto& viscousLinearCoefficienti = viscousLinearCoefficient_thread(nodeListi, i);
+      auto& viscousQuadraticPressurei = viscousQuadraticPressure_thread(nodeListi, i);
       auto& rhoSumCorrectioni = rhoSumCorrection_thread(nodeListi, i);
       auto& XSPHWeightSumi = XSPHWeightSum_thread(nodeListi, i);
       auto& XSPHDeltaVi = XSPHDeltaV_thread(nodeListi, i);
@@ -434,6 +442,8 @@ evaluateDerivativesImpl(const Dimension::Scalar time,
       auto& localMj = localM_thread(nodeListj, j);
       auto& maxViscousPressurej = maxViscousPressure_thread(nodeListj, j);
       auto& effViscousPressurej = effViscousPressure_thread(nodeListj, j);
+      auto& viscousLinearCoefficientj = viscousLinearCoefficient_thread(nodeListj, j);
+      auto& viscousQuadraticPressurej = viscousQuadraticPressure_thread(nodeListj, j);
       auto& rhoSumCorrectionj = rhoSumCorrection_thread(nodeListj, j);
       auto& XSPHWeightSumj = XSPHWeightSum_thread(nodeListj, j);
       auto& XSPHDeltaVj = XSPHDeltaV_thread(nodeListj, j);
@@ -494,7 +504,8 @@ evaluateDerivativesImpl(const Dimension::Scalar time,
 
       // Compute the pair-wise artificial viscosity.
       const auto vij = vi - vj;
-      Q.QPiij(QPiij, QPiji, Qi, Qj,
+      Scalar Qli, Qlj, Qqi, Qqj;
+      QPiijWithScalarSplit<Dimension>(Q, Qli, Qlj, Qqi, Qqj, QPiij, QPiji, Qi, Qj,
               nodeListi, i, nodeListj, j,
               posi, Hi, etai, vi, rhoRZi, ci,  
               posj, Hj, etaj, vj, rhoRZj, cj,
@@ -510,7 +521,11 @@ evaluateDerivativesImpl(const Dimension::Scalar time,
       maxViscousPressurei = max(maxViscousPressurei, Qi);
       maxViscousPressurej = max(maxViscousPressurej, Qj);
       effViscousPressurei += mRZj*Qi*WQi/rhoRZj;
+      viscousLinearCoefficienti += mRZj*Qli*WQi/rhoRZj;
+      viscousQuadraticPressurei += mRZj*Qqi*WQi/rhoRZj;
       effViscousPressurej += mRZi*Qj*WQj/rhoRZi;
+      viscousLinearCoefficientj += mRZi*Qlj*WQj/rhoRZi;
+      viscousQuadraticPressurej += mRZi*Qqj*WQj/rhoRZi;
 
       // Compute the stress tensors.
       if (sameMatij) {

@@ -29,6 +29,9 @@ struct HydroFieldNames {
   static inline const std::string specificThermalEnergy = "specific thermal energy";
   static inline const std::string maxViscousPressure = "max viscous pressure";
   static inline const std::string effectiveViscousPressure = "effective viscous pressure";
+  // Scalar decomposition: pressure = soundSpeed*linearCoefficient + quadraticPressure.
+  static inline const std::string viscousLinearCoefficient = "viscous linear coefficient";
+  static inline const std::string viscousQuadraticPressure = "viscous quadratic pressure";
   static inline const std::string massDensityCorrection = "density summation correction";
   static inline const std::string XSPHDeltaV = "XSPH delta vi";
   static inline const std::string XSPHWeightSum = "XSPH weight sum";
