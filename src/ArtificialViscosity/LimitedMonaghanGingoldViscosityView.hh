@@ -54,6 +54,10 @@ public:
   // Returns the pair values QPiij and QPiji by reference as the first two arguments.
   // Note the final FieldLists (fCl, fCQ, DvDx) should be the special versions registered
   // by the ArtficialViscosity (particularly DvDx).
+  /// @brief Compute pair viscosity and optionally its scalar split.
+  /// @param Qlinearij,Qlinearji Linear coefficients (pressure/speed), before multiplication by sound speed.
+  /// @param Qquadraticij,Qquadraticji Quadratic pressures, including the same limiter and shear multipliers.
+  /// @return Results are written to the reference arguments and non-null optional output pointers.
   SPHERAL_HOST_DEVICE
   void QPiij(Scalar& QPiij, Scalar& QPiji,      // result for QPi (Q/rho^2)
              Scalar& Qij, Scalar& Qji,          // result for viscous pressure
@@ -73,7 +77,11 @@ public:
              const Scalar csj,
              const FieldListView<Dimension, Scalar>& fCl,
              const FieldListView<Dimension, Scalar>& fCq,
-             const FieldListView<Dimension, Tensor>& DvDx) const;
+             const FieldListView<Dimension, Tensor>& DvDx,
+             Scalar* Qlinearij = nullptr,
+             Scalar* Qlinearji = nullptr,
+             Scalar* Qquadraticij = nullptr,
+             Scalar* Qquadraticji = nullptr) const;
 protected:
   //--------------------------- Protected Interface ---------------------------//
   Scalar mEtaCritFrac;

@@ -20,6 +20,8 @@ class HydroFieldNames:
     specificThermalEnergy = PYB11readonly(static=True, returnpolicy="copy")
     maxViscousPressure = PYB11readonly(static=True, returnpolicy="copy")
     effectiveViscousPressure = PYB11readonly(static=True, returnpolicy="copy")
+    viscousLinearCoefficient = PYB11readonly(static=True, returnpolicy="copy")
+    viscousQuadraticPressure = PYB11readonly(static=True, returnpolicy="copy")
     massDensityCorrection = PYB11readonly(static=True, returnpolicy="copy")
     XSPHDeltaV = PYB11readonly(static=True, returnpolicy="copy")
     XSPHWeightSum = PYB11readonly(static=True, returnpolicy="copy")

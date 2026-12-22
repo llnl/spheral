@@ -325,6 +325,8 @@ evaluateDerivativesImpl(const Dimension::Scalar /*time*/,
   auto  localDvDx = derivs.fields(HydroFieldNames::internalVelocityGradient, Tensor::zero());
   auto  maxViscousPressure = derivs.fields(HydroFieldNames::maxViscousPressure, 0.0);
   auto  effViscousPressure = derivs.fields(HydroFieldNames::effectiveViscousPressure, 0.0);
+  auto  viscousLinearCoefficient = derivs.fields(HydroFieldNames::viscousLinearCoefficient, 0.0);
+  auto  viscousQuadraticPressure = derivs.fields(HydroFieldNames::viscousQuadraticPressure, 0.0);
   auto& pairAccelerations = derivs.template get<PairAccelerationsType>(HydroFieldNames::pairAccelerations);
   auto  selfAccelerations = derivs.fields(HydroFieldNames::selfAccelerations, Vector::zero(), true);
   auto  XSPHDeltaV = derivs.fields(HydroFieldNames::XSPHDeltaV, Vector::zero());
@@ -337,6 +339,8 @@ evaluateDerivativesImpl(const Dimension::Scalar /*time*/,
   CHECK(localDvDx.size() == numNodeLists);
   CHECK(maxViscousPressure.size() == numNodeLists);
   CHECK(effViscousPressure.size() == numNodeLists);
+  CHECK(viscousLinearCoefficient.size() == numNodeLists);
+  CHECK(viscousQuadraticPressure.size() == numNodeLists);
   CHECK(XSPHDeltaV.size() == numNodeLists);
   CHECK(DSDt.size() == numNodeLists);
   CHECK((compatibleEnergy and pairAccelerations.size() == npairs) or not compatibleEnergy);
@@ -365,6 +369,8 @@ evaluateDerivativesImpl(const Dimension::Scalar /*time*/,
     auto localDvDx_thread = localDvDx.threadCopy(threadStack);
     auto maxViscousPressure_thread = maxViscousPressure.threadCopy(threadStack, ThreadReduction::MAX);
     auto effViscousPressure_thread = effViscousPressure.threadCopy(threadStack);
+    auto viscousLinearCoefficient_thread = viscousLinearCoefficient.threadCopy(threadStack);
+    auto viscousQuadraticPressure_thread = viscousQuadraticPressure.threadCopy(threadStack);
     auto XSPHDeltaV_thread = XSPHDeltaV.threadCopy(threadStack);
 
 #pragma omp for
@@ -401,6 +407,8 @@ evaluateDerivativesImpl(const Dimension::Scalar /*time*/,
       auto& localDvDxi = localDvDx_thread(nodeListi, i);
       auto& maxViscousPressurei = maxViscousPressure_thread(nodeListi, i);
       auto& effViscousPressurei = effViscousPressure_thread(nodeListi, i);
+      auto& viscousLinearCoefficienti = viscousLinearCoefficient_thread(nodeListi, i);
+      auto& viscousQuadraticPressurei = viscousQuadraticPressure_thread(nodeListi, i);
       auto& XSPHDeltaVi = XSPHDeltaV_thread(nodeListi, i);
 
       // Get the state for node j
@@ -429,6 +437,8 @@ evaluateDerivativesImpl(const Dimension::Scalar /*time*/,
       auto& localDvDxj = localDvDx_thread(nodeListj, j);
       auto& maxViscousPressurej = maxViscousPressure_thread(nodeListj, j);
       auto& effViscousPressurej = effViscousPressure_thread(nodeListj, j);
+      auto& viscousLinearCoefficientj = viscousLinearCoefficient_thread(nodeListj, j);
+      auto& viscousQuadraticPressurej = viscousQuadraticPressure_thread(nodeListj, j);
       auto& XSPHDeltaVj = XSPHDeltaV_thread(nodeListj, j);
 
       // Node displacement.
@@ -453,7 +463,8 @@ evaluateDerivativesImpl(const Dimension::Scalar /*time*/,
       CHECK(fDij >= 0.0 and fDij <= 1.0);
 
       // Compute the artificial viscous pressure (Pi = P/rho^2 actually).
-      Q.QPiij(QPiij, QPiji, Qi, Qj,
+      Scalar Qli, Qlj, Qqi, Qqj;
+      QPiijWithScalarSplit<Dimension>(Q, Qli, Qlj, Qqi, Qqj, QPiij, QPiji, Qi, Qj,
               nodeListi, i, nodeListj, j,
               posi, Hi, etai, vi, rhoi, ci,  
               posj, Hj, etaj, vj, rhoj, cj,
@@ -464,7 +475,11 @@ evaluateDerivativesImpl(const Dimension::Scalar /*time*/,
       maxViscousPressurei = max(maxViscousPressurei, 4.0*Qi);               // We need tighter timestep controls on the Q with CRK
       maxViscousPressurej = max(maxViscousPressurej, 4.0*Qj);
       effViscousPressurei += weightj * Qi * Wj;
+      viscousLinearCoefficienti += weightj * Qli * Wj;
+      viscousQuadraticPressurei += weightj * Qqi * Wj;
       effViscousPressurej += weighti * Qj * Wi;
+      viscousLinearCoefficientj += weighti * Qlj * Wi;
+      viscousQuadraticPressurej += weighti * Qqj * Wi;
 
       // Velocity gradient.
       DvDxi -= fDij * weightj*vij.dyad(gradWj);

@@ -166,6 +166,8 @@ secondDerivativesLoop(const typename Dimension::Scalar time,
   auto  localDvDx = derivs.fields(HydroFieldNames::internalVelocityGradient, Tensor::zero());
   auto  maxViscousPressure = derivs.fields(HydroFieldNames::maxViscousPressure, 0.0);
   auto  effViscousPressure = derivs.fields(HydroFieldNames::effectiveViscousPressure, 0.0);
+  auto  viscousLinearCoefficient = derivs.fields(HydroFieldNames::viscousLinearCoefficient, 0.0);
+  auto  viscousQuadraticPressure = derivs.fields(HydroFieldNames::viscousQuadraticPressure, 0.0);
   auto  XSPHWeightSum = derivs.fields(HydroFieldNames::XSPHWeightSum, 0.0);
   auto  XSPHDeltaV = derivs.fields(HydroFieldNames::XSPHDeltaV, Vector::zero());
   auto  DSDt = derivs.fields(IncrementState<Dimension, SymTensor>::prefix() + SolidFieldNames::deviatoricStress, SymTensor::zero());
@@ -193,6 +195,8 @@ secondDerivativesLoop(const typename Dimension::Scalar time,
   CHECK(localM.size() == numNodeLists);
   CHECK(maxViscousPressure.size() == numNodeLists);
   CHECK(effViscousPressure.size() == numNodeLists);
+  CHECK(viscousLinearCoefficient.size() == numNodeLists);
+  CHECK(viscousQuadraticPressure.size() == numNodeLists);
   CHECK(XSPHWeightSum.size() == numNodeLists);
   CHECK(XSPHDeltaV.size() == numNodeLists);
   CHECK(DSDt.size() == numNodeLists);
@@ -231,6 +235,8 @@ secondDerivativesLoop(const typename Dimension::Scalar time,
     auto XSPHDeltaV_thread = XSPHDeltaV.threadCopy(threadStack);
     auto maxViscousPressure_thread = maxViscousPressure.threadCopy(threadStack, ThreadReduction::MAX);
     auto effViscousPressure_thread = effViscousPressure.threadCopy(threadStack);
+    auto viscousLinearCoefficient_thread = viscousLinearCoefficient.threadCopy(threadStack);
+    auto viscousQuadraticPressure_thread = viscousQuadraticPressure.threadCopy(threadStack);
     
 #pragma omp for
     for (auto kk = 0u; kk < numPairs; ++kk) {
@@ -282,6 +288,8 @@ secondDerivativesLoop(const typename Dimension::Scalar time,
       auto& XSPHDeltaVi = XSPHDeltaV_thread(nodeListi, i);
       auto& maxViscousPressurei = maxViscousPressure_thread(nodeListi, i);
       auto& effViscousPressurei = effViscousPressure_thread(nodeListi, i);
+      auto& viscousLinearCoefficienti = viscousLinearCoefficient_thread(nodeListi, i);
+      auto& viscousQuadraticPressurei = viscousQuadraticPressure_thread(nodeListi, i);
       auto& newInterfaceFlagsi = newInterfaceFlags_thread(nodeListi,i);
       auto& newInterfaceAreaVectorsi = newInterfaceAreaVectors_thread(nodeListi,i);
       auto& newInterfaceNormalsi = newInterfaceNormals_thread(nodeListi,i);
@@ -332,6 +340,8 @@ secondDerivativesLoop(const typename Dimension::Scalar time,
       auto& XSPHDeltaVj = XSPHDeltaV_thread(nodeListj, j);
       auto& maxViscousPressurej = maxViscousPressure_thread(nodeListj, j);
       auto& effViscousPressurej = effViscousPressure_thread(nodeListj, j);
+      auto& viscousLinearCoefficientj = viscousLinearCoefficient_thread(nodeListj, j);
+      auto& viscousQuadraticPressurej = viscousQuadraticPressure_thread(nodeListj, j);
       auto& newInterfaceFlagsj = newInterfaceFlags_thread(nodeListj,j);
       auto& newInterfaceAreaVectorsj = newInterfaceAreaVectors_thread(nodeListj,j);
       auto& newInterfaceNormalsj = newInterfaceNormals_thread(nodeListj,j);
@@ -473,7 +483,8 @@ secondDerivativesLoop(const typename Dimension::Scalar time,
         const auto cij = 0.5*(ci+cj); 
 
         // raw AV
-        Q.QPiij(QPiij, QPiji, Qi, Qj,
+        Scalar Qli, Qlj, Qqi, Qqj;
+        QPiijWithScalarSplit<Dimension>(Q, Qli, Qlj, Qqi, Qqj, QPiij, QPiji, Qi, Qj,
                 nodeListi, i, nodeListj, j,
                 ri, Hij, etaij, vi, rhoij, cij,  
                 rj, Hij, etaij, vj, rhoij, cij,
@@ -495,10 +506,21 @@ secondDerivativesLoop(const typename Dimension::Scalar time,
         const auto conversionFactorQ = rhoi*rhoj/(max(rhoij,tiny)*max(rhoij,tiny));
         Qi *= conversionFactorQ;
         Qj *= conversionFactorQ;
+        Qli *= conversionFactorQ;
+        Qlj *= conversionFactorQ;
+        Qqi *= conversionFactorQ;
+        Qqj *= conversionFactorQ;
+        // Material integration reconstructs each pressure with its particle sound speed.
+        rescaleViscousLinearCoefficient(Qli, Qqi, cij, ci);
+        rescaleViscousLinearCoefficient(Qlj, Qqj, cij, cj);
         maxViscousPressurei = max(maxViscousPressurei, Qi);
         maxViscousPressurej = max(maxViscousPressurej, Qj);
         effViscousPressurei += volj * Qi * Wi;
+        viscousLinearCoefficienti += volj * Qli * Wi;
+        viscousQuadraticPressurei += volj * Qqi * Wi;
         effViscousPressurej += voli * Qj * Wj;
+        viscousLinearCoefficientj += voli * Qlj * Wj;
+        viscousQuadraticPressurej += voli * Qqj * Wj;
 
         // stress tensor
         //{

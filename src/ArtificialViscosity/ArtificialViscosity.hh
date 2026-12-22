@@ -150,6 +150,8 @@ protected:
   // Maintain the last max viscous pressure for timestep control
   FieldList<Dimension, Scalar> mMaxViscousPressure;
   FieldList<Dimension, Scalar> mEffViscousPressure;
+  FieldList<Dimension, Scalar> mViscousLinearCoefficient;
+  FieldList<Dimension, Scalar> mViscousQuadraticPressure;
 
   // State for maintaining the velocity gradient
   bool mRigorousVelocityGradient;
